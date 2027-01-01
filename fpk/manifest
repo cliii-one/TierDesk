@@ -1,8 +1,8 @@
 appname               = tierdesk
-version               = 0.1.47
+version               = 0.1.48
 display_name          = TierDesk
 desc                  = 飞牛 fnOS 上的 EasyTier 组网管理工具，可配置节点、子网代理和端口转发，查看实时流量与连接拓扑，支持 WireGuard 扫码接入。
-changelog             = 0.1.47：NAT 类型展示对齐 EasyTier 官方文档：界面显示常用别名（公网直连、Basic NAT、NAT1/NAT2/NAT3/NAT4、NAT4E 等），鼠标悬停显示官方名称；补全 NAT4E 与阻止型等类型，兼容 SymmetricFirewall / SymUdpFirewall 枚举。
+changelog             = 0.1.48：新增自定义悬浮提示组件，替换全站浏览器原生 title 提示（覆盖 NAT 类型、路径延迟、公共共享节点、拓扑节点、按钮图标、凭证信息等 24 处）；NAT 类型悬停直接显示官方名称，去掉“官方名称：”前缀；提示自动上下翻转并避开视口边界，跟随浅/深色主题。
 source                = thirdparty
 platform              = arm
 os_min_version        = 1.1.3100
