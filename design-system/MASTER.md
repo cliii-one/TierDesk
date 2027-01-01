@@ -259,3 +259,7 @@ H1 22px/600（移动 20px）、H2 16px/600、正文 14px/1.6、辅助 12px；KPI
 ## 0.1.45 双架构打包支持
 - 无界面变更。构建脚本重构为按架构循环：默认同时产出 `dist/tierdesk_<ver>_arm.fpk`（`platform=arm`，arm64/ARM aarch64 二进制）与 `dist/tierdesk_<ver>_x86.fpk`（`platform=x86`，amd64/x86-64 二进制）。
 - 新增 `--arch arm|amd64|all` 参数；官方 x86_64 内核包纳入 SHA-256 校验；`fpk/` 目录保持为 ARM 模板，x86 包在 `build/fpk-x86/` 独立组装，避免污染源目录。
+
+## 0.1.46 最小权限运行（权限模型调整）
+- 生命周期脚本保持 root 准备目录属主与文件能力；管理器通过 `setpriv` 降权为应用专用用户 `tierdesk` 运行。
+- `easytier-core` 仅保留 `cap_net_admin,cap_net_raw`，新增 `tierdesk-route`（仅 `cap_net_admin`）负责补 WireGuard 门户回程路由；带能力的二进制为 `root:tierdesk 0750`。

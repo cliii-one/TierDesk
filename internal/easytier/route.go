@@ -81,10 +81,14 @@ func findTunnelInterface(addr string) string {
 
 // setupPortalRoutes 每次重试都读取最新节点地址。首次 RPC 成功不代表 DHCP、
 // 地址绑定和网卡启用已完成；一旦发现目标网卡，仅尝试一次添加，避免反复写路由。
-func setupPortalRoutes(ctx context.Context, cli *CLI, rpc string, node json.RawMessage, form FormConfig, lookup func(string) string) {
-	ipBin := findIPCommand()
-	if ipBin == "" {
-		log.Print("[supervisor] 未找到系统 ip 命令，跳过 WireGuard 门户回程路由")
+// routeBin 是带有 cap_net_admin 的最小权限路由助手，管理器本身无需 root 权限。
+func setupPortalRoutes(ctx context.Context, cli *CLI, rpc string, node json.RawMessage, form FormConfig, lookup func(string) string, routeBin string) {
+	if routeBin == "" {
+		log.Print("[supervisor] 未配置路由辅助程序，跳过 WireGuard 门户回程路由")
+		return
+	}
+	if info, err := os.Stat(routeBin); err != nil || info.IsDir() {
+		log.Printf("[supervisor] 路由辅助程序不可用（%s），跳过 WireGuard 门户回程路由", routeBin)
 		return
 	}
 	ticker := time.NewTicker(portalRetryInterval)
@@ -95,7 +99,7 @@ func setupPortalRoutes(ctx context.Context, cli *CLI, rpc string, node json.RawM
 			addr = form.IPv4
 		}
 		if iface := lookup(addr); iface != "" {
-			failures := ensurePortalClientRoutes(ctx, ipBin, iface, form)
+			failures := ensurePortalClientRoutes(ctx, routeBin, iface, form)
 			if len(failures) > 0 && ctx.Err() != context.Canceled {
 				log.Printf("[supervisor] 添加 WireGuard 门户回程路由失败: %s", strings.Join(failures, "; "))
 			}
@@ -134,34 +138,21 @@ func portalClientCIDRs(form FormConfig) []string {
 	return out
 }
 
-// findIPCommand 查找系统 ip 命令（fnOS 的 ip 通常在 /usr/bin/ip 或 /bin/ip）。
-func findIPCommand() string {
-	if p, err := exec.LookPath("ip"); err == nil {
-		return p
-	}
-	for _, p := range []string{"/usr/bin/ip", "/bin/ip", "/usr/sbin/ip", "/sbin/ip"} {
-		if info, err := os.Stat(p); err == nil && !info.IsDir() {
-			return p
-		}
-	}
-	return ""
-}
-
-// runIP 执行 ip 命令并返回输出；所有参数均为程序内生成，不经过 shell。
-func runIP(ctx context.Context, ipBin string, args ...string) (string, error) {
+// runRouteHelper 调用最小权限路由助手；所有参数均为程序内生成，不经过 shell。
+func runRouteHelper(ctx context.Context, routeBin string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, routeCmdTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, ipBin, args...)
+	cmd := exec.CommandContext(ctx, routeBin, args...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("执行 ip 命令超时")
+			return "", fmt.Errorf("执行路由操作超时")
 		}
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {
 			msg = err.Error()
 		}
-		return "", fmt.Errorf("执行 ip %s 失败：%s", strings.Join(args, " "), msg)
+		return "", fmt.Errorf("执行路由操作（%s）失败：%s", strings.Join(args, " "), msg)
 	}
 	return string(out), nil
 }
@@ -181,8 +172,8 @@ func routeDevFromOutput(output string) string {
 //   - 已存在且指向同一网卡：直接返回；
 //   - 已存在但指向其他网卡：不覆盖，返回错误（防止覆盖用户局域网等正常路由）；
 //   - 不存在：只用 add 添加，查询后其他程序先加了路由也不能覆盖。
-func ensureRouteForCIDR(ctx context.Context, ipBin, cidr, iface string) error {
-	out, err := runIP(ctx, ipBin, "route", "show", "exact", cidr)
+func ensureRouteForCIDR(ctx context.Context, routeBin, cidr, iface string) error {
+	out, err := runRouteHelper(ctx, routeBin, "route", "show", "exact", cidr)
 	if err != nil {
 		return err
 	}
@@ -196,7 +187,7 @@ func ensureRouteForCIDR(ctx context.Context, ipBin, cidr, iface string) error {
 		}
 		return fmt.Errorf("网段 %s 已存在路由并指向 %s，跳过以保留原有路由", cidr, dev)
 	}
-	_, err = runIP(ctx, ipBin, "route", "add", cidr, "dev", iface, "scope", "link")
+	_, err = runRouteHelper(ctx, routeBin, "route", "add", cidr, "dev", iface, "scope", "link")
 	return err
 }
 
@@ -204,8 +195,8 @@ func ensureRouteForCIDR(ctx context.Context, ipBin, cidr, iface string) error {
 // EasyTier 2.7 的内核不会自动把门户客户端网段（如 10.14.14.0/24）写进系统路由表，
 // 缺少该路由时手机可以握手并显示在线，但 NAS 的回复包无法回到手机（表现为打不开页面）。
 // 返回值为实际添加/失败情况，由调用方记录日志；失败不阻止内核启动。
-func ensurePortalClientRoutes(ctx context.Context, ipBin, iface string, form FormConfig) []string {
-	if ipBin == "" || iface == "" || form.Flags.NoTun {
+func ensurePortalClientRoutes(ctx context.Context, routeBin, iface string, form FormConfig) []string {
+	if routeBin == "" || iface == "" || form.Flags.NoTun {
 		return nil
 	}
 	var failures []string
@@ -213,7 +204,7 @@ func ensurePortalClientRoutes(ctx context.Context, ipBin, iface string, form For
 		if ctx.Err() != nil {
 			break
 		}
-		if err := ensureRouteForCIDR(ctx, ipBin, cidr, iface); err != nil {
+		if err := ensureRouteForCIDR(ctx, routeBin, cidr, iface); err != nil {
 			failures = append(failures, err.Error())
 		}
 	}

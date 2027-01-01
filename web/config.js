@@ -578,7 +578,7 @@
       switchField('flags.multiThread', '多线程', '使用多线程运行时；更耗 CPU，ARM 低功耗设备建议保持关闭', form.flags.multiThread) +
       switchField('flags.privateMode', '私有模式', '拒绝网络名称或密钥不同的节点通过本节点握手与中转', form.flags.privateMode) +
       switchField('flags.enableEncryption', '启用加密', '对节点间通信加密（通信双方需保持一致）', form.flags.enableEncryption) +
-      switchField('flags.acceptDns', '魔法 DNS', '允许用 <主机名>.et.net 访问其他节点；会修改系统 DNS，NAS 上请谨慎开启', form.flags.acceptDns) +
+      switchField('flags.acceptDns', '魔法 DNS', '允许用 <主机名>.et.net 访问其他节点；需要修改系统 DNS，仅 root 模式可用，当前最小权限模式下无法启用', form.flags.acceptDns) +
       switchField('flags.noTun', '不创建 TUN 设备（no-tun）', '不创建虚拟网卡，适合无权限或仅被访问的场景；开启后本机无法主动访问其他节点', form.flags.noTun) +
       '</section>'
     );
