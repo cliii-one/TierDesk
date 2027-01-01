@@ -437,8 +437,10 @@
       return String(hostname === null || hostname === undefined ? '' : hostname).replace(/^PublicServer_/i, '');
     },
     /**
-     * NAT 类型中文化：按“忽略大小写与分隔符”的方式匹配，兼容内核不同序列化写法
-     * （如 NoPat / NoPAT / no_pat、OpenInternet、FullCone 等）与数字枚举；
+     * NAT 类型中文化：名称与 EasyTier 官方文档「关于 P2P → 类型对照速查」对齐，
+     * 按“忽略大小写与分隔符”的方式匹配，兼容内核不同序列化写法与数字枚举
+     * （v2.7.2 NatType：0 Unknown、1 OpenInternet、2 NoPAT、3 FullCone、4 Restricted、
+     * 5 PortRestricted、6 Symmetric、7 SymUdpFirewall、8 SymmetricEasyInc、9 SymmetricEasyDec）。
      * 无法识别的英文值统一回退为“未知”，避免界面残留英文枚举。
      */
     natType: function (value) {
@@ -447,21 +449,28 @@
       if (raw === '' || raw === '-' || raw === 'null') return '—';
       var map = {
         unknown: '未知',
-        openinternet: '公网',
-        nopat: '无端口转换',
-        fullcone: '全锥形',
-        restricted: '限制锥形',
-        portrestricted: '端口限制锥形',
-        symmetric: '对称型',
-        symudpfirewall: '对称 UDP 防火墙',
+        openinternet: '开放型互联网',
+        nopat: '基础 NAT',
+        fullcone: '完全圆锥型 NAT',
+        restricted: '受限圆锥型 NAT',
+        portrestricted: '端口受限圆锥型 NAT',
+        symmetric: '对称型 NAT',
+        // 官方文档称 SymmetricFirewall，v2.7.2 proto 枚举名为 SymUdpFirewall，两者都兼容。
+        symudpfirewall: '对称型防火墙',
+        symmetricfirewall: '对称型防火墙',
+        symmetriceasyinc: '对称型递增/递减 NAT',
+        symmetriceasydec: '对称型递增/递减 NAT',
+        blocked: '阻止型',
         '0': '未知',
-        '1': '公网',
-        '2': '无端口转换',
-        '3': '全锥形',
-        '4': '限制锥形',
-        '5': '端口限制锥形',
-        '6': '对称型',
-        '7': '对称 UDP 防火墙'
+        '1': '开放型互联网',
+        '2': '基础 NAT',
+        '3': '完全圆锥型 NAT',
+        '4': '受限圆锥型 NAT',
+        '5': '端口受限圆锥型 NAT',
+        '6': '对称型 NAT',
+        '7': '对称型防火墙',
+        '8': '对称型递增/递减 NAT',
+        '9': '对称型递增/递减 NAT'
       };
       var key = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (Object.prototype.hasOwnProperty.call(map, key)) return map[key];
