@@ -56,6 +56,7 @@ flowchart LR
 ```
 TierDesk/
 ├── VERSION / go.mod / go.sum
+├── CHANGELOG.md                   # 各版本更新内容（Release 说明来源）
 ├── main.go                        # 入口：参数、监听、自动恢复、优雅退出
 ├── internal/easytier/             # 配置模型、TOML、校验、密钥、门户解析、存储、进程管理、CLI
 ├── internal/api/                  # HTTP 路由、鉴权、配置/运行态/门户/日志处理器
@@ -65,6 +66,7 @@ TierDesk/
 ├── fpk/                           # fnOS 应用包源码（manifest、cmd、config、wizard、ui）
 ├── scripts/build.sh               # 一键构建：编译 + 内核下载校验 + 图标 + 打包 fpk
 ├── scripts/dev-run.sh             # 本地开发运行（127.0.0.1 TCP + 跳过网关鉴权）
+├── .github/workflows/build.yml    # GitHub Actions 双架构构建与 Release 发布
 └── README.md
 ```
 
@@ -103,13 +105,21 @@ bash scripts/build.sh --signed
 
 - **触发方式**：推送 `main` 分支、推送 `v*` 标签（如 `v0.1.45`）、或在 Actions 页面手动运行 `构建 fnOS 安装包（ARM + x86）`。
 - **构建内容**：`ubuntu-latest` 上安装 Go 与 fnpack 1.3.4，调用 `scripts/build.sh` 交叉编译 ARM 与 x86 两个安装包，上传为 Actions Artifacts。
-- **标签发布**：推送的标签必须与 `VERSION` 一致；标签构建成功后自动创建 GitHub Release 并附上 `_arm.fpk` 与 `_x86.fpk`。
+- **标签发布**：推送的标签必须与 `VERSION` 一致，且 `CHANGELOG.md` 中要有对应版本章节；标签构建成功后自动创建 GitHub Release，Release 说明取自 `CHANGELOG.md` 当前版本的更新内容，并附上 `_arm.fpk` 与 `_x86.fpk`。
 - **签名证书（可选）**：在仓库 `Settings → Secrets and variables → Actions` 添加两个 Secrets：
   - `FNOS_DEVELOPER_KEY`：`developer.key` 的 PEM 文本（或 base64 单行）
   - `FNOS_DEVELOPER_CRT`：`developer.crt` 的 PEM 文本（或 base64 单行）
   
   配置后工作流会通过 `fnpack cert import` 导入并执行 `scripts/build.sh --signed`，产出已验证签名的安装包；未配置时自动降级为未签名包并给出警告。
 - **安全约定**：签名证书、私钥（`*.key` / `*.crt` / `*.csr` 等）、本地运行数据、构建产物、测试文件与截图均已写入 `.gitignore`，**禁止提交到仓库**；证书只通过 GitHub Secrets 注入并在构建结束后清理。
+
+**发布新版本流程**
+
+1. 更新 `VERSION`、`fpk/manifest`（`version` 与 `changelog`）以及 `CHANGELOG.md`（新增当前版本章节，写明本次更新内容）；
+2. 提交并推送 `main`；
+3. 打并推送标签（如 `git tag v0.1.46 && git push origin v0.1.46`）。
+
+工作流会校验标签与 `VERSION` 一致、校验 `CHANGELOG.md` 有该版本记录，自动构建两个**签名**包、创建 GitHub Release（说明为该版本更新内容）并上传 `.fpk`。
 
 ## 安装到飞牛 fnOS
 

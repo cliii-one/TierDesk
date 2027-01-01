@@ -34,6 +34,11 @@ jobs:
             echo "错误：标签 ${GITHUB_REF_NAME} 与 VERSION=${VERSION} 不一致，请先同步版本号再打标签。" >&2
             exit 1
           fi
+          if ! grep -qE "^## ${VERSION}([[:space:]]|$)" CHANGELOG.md; then
+            echo "错误：CHANGELOG.md 中缺少 ${VERSION} 的更新内容，请先补充后再打标签。" >&2
+            exit 1
+          fi
+          echo "版本与更新日志校验通过：${VERSION}"
 
       - name: 配置 Go 环境
         uses: actions/setup-go@v5
@@ -126,11 +131,25 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
           FILES=(dist/tierdesk_*_arm.fpk dist/tierdesk_*_x86.fpk)
+          # Release 说明取自 CHANGELOG.md 中当前版本的更新内容
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          awk -v prefix="## ${VERSION} " '
+            index($0, prefix) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > "$NOTES_FILE"
+          if [ ! -s "$NOTES_FILE" ]; then
+            echo "错误：未能从 CHANGELOG.md 提取 ${VERSION} 的更新内容。" >&2
+            exit 1
+          fi
+          printf '\n---\n完整更新日志见 [CHANGELOG.md](https://github.com/%s/blob/main/CHANGELOG.md)。\n' "$GITHUB_REPOSITORY" >> "$NOTES_FILE"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${FILES[@]}" --clobber
+            gh release edit "$TAG" --notes-file "$NOTES_FILE"
           else
             gh release create "$TAG" "${FILES[@]}" \
               --title "TierDesk ${TAG}" \
-              --generate-notes
+              --notes-file "$NOTES_FILE"
           fi
