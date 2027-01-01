@@ -92,7 +92,7 @@
       esc(f.dstAddr || '') + '" autocomplete="off" spellcheck="false" />' +
       '<input class="input pf-comment" type="text" placeholder="备注（可选），如 NAS 管理页面" aria-label="备注" maxlength="100" value="' +
       esc(f.comment || '') + '" autocomplete="off" spellcheck="false" />' +
-      '<button type="button" class="icon-btn" data-form-action="remove-forward" aria-label="删除该端口转发" title="删除该端口转发">' +
+      '<button type="button" class="icon-btn" data-form-action="remove-forward" aria-label="删除该端口转发" data-tip="删除该端口转发">' +
       icon('trash') +
       '</button>' +
       '</div>'
@@ -112,7 +112,7 @@
       '<input class="input proxy-mapped" type="text" placeholder="映射网段（可选），如 10.8.0.0/24" aria-label="映射目标网段" value="' +
       esc(mapped) +
       '" autocomplete="off" spellcheck="false" />' +
-      '<button type="button" class="icon-btn" data-form-action="remove-proxy" aria-label="删除该子网代理" title="删除该子网代理">' +
+      '<button type="button" class="icon-btn" data-form-action="remove-proxy" aria-label="删除该子网代理" data-tip="删除该子网代理">' +
       icon('trash') +
       '</button>' +
       '</div>'
@@ -192,7 +192,7 @@
       '<input class="input ep-addr" type="text" placeholder="' + esc(endpointHint(kind, selected)) +
       '" aria-label="' + noun + '" value="' + esc(addr || '') + '" autocomplete="off" spellcheck="false" />' +
       '<button type="button" class="icon-btn" data-form-action="remove-' + kind +
-      '" aria-label="删除该' + noun + '" title="删除该' + noun + '">' + icon('trash') + '</button>' +
+      '" aria-label="删除该' + noun + '" data-tip="删除该' + noun + '">' + icon('trash') + '</button>' +
       '</div>'
     );
   }
@@ -426,7 +426,7 @@
       '<input class="input wg-client-ip" type="text" placeholder="虚拟 IP，如 10.14.14.2/24" aria-label="客户端虚拟 IP" value="' +
       esc(c.virtualIp || '') +
       '" autocomplete="off" spellcheck="false" />' +
-      '<button type="button" class="icon-btn" data-form-action="remove-client" aria-label="删除该客户端" title="删除该客户端">' +
+      '<button type="button" class="icon-btn" data-form-action="remove-client" aria-label="删除该客户端" data-tip="删除该客户端">' +
       icon('trash') +
       '</button>' +
       '</div>'
@@ -477,7 +477,7 @@
       '<span class="input-row"><input class="input" data-field="networkSecret" type="password" value="' +
       esc(form.networkSecret) +
       '" placeholder="所有节点需一致；启用 WireGuard 接入时必填" autocomplete="new-password" spellcheck="false" />' +
-      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="toggle-secret" data-target="networkSecret" aria-label="显示或隐藏网络密钥" title="显示/隐藏">' +
+      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="toggle-secret" data-target="networkSecret" aria-label="显示或隐藏网络密钥" data-tip="显示/隐藏">' +
       icon('eye') +
       '</button></span>' +
       '<span class="field-hint">同一虚拟网络的节点必须填写相同的网络名称与密钥。</span></label>' +
@@ -550,13 +550,13 @@
       '<input class="input" data-field="wg.privateKey" type="password" value="' +
       esc(form.wg.privateKey) +
       '" placeholder="留空时保存自动生成" autocomplete="off" spellcheck="false" aria-label="WireGuard 服务器私钥" />' +
-      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="toggle-secret" data-target="wg.privateKey" aria-label="显示或隐藏私钥" title="显示/隐藏">' +
+      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="toggle-secret" data-target="wg.privateKey" aria-label="显示或隐藏私钥" data-tip="显示/隐藏">' +
       icon('eye') +
       '</button>' +
-      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="copy-key" aria-label="复制私钥" title="复制私钥">' +
+      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="copy-key" aria-label="复制私钥" data-tip="复制私钥">' +
       icon('copy') +
       '</button>' +
-      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="regen-key" aria-label="重新生成私钥" title="重新生成私钥">' +
+      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="regen-key" aria-label="重新生成私钥" data-tip="重新生成私钥">' +
       icon('refresh') +
       '</button></span>' +
       '<span class="field-hint">私钥随配置保存；重新生成后已导入的客户端配置将全部失效，需要重新导出。</span></div>' +
@@ -762,7 +762,7 @@
         var wgText = c.wgEnabled ? '已启用（' + (c.wgListen || '监听未填') + '，' + (c.wgClients || 0) + ' 个客户端）' : '未启用';
         // WireGuard 接入从文字标签改为配置名后的盾牌符号，悬停和读屏可查看完整信息。
         var wgFlagHtml = c.wgEnabled
-          ? '<span class="config-wg-flag" role="img" aria-label="已启用 WireGuard 接入" title="' +
+          ? '<span class="config-wg-flag" role="img" aria-label="已启用 WireGuard 接入" data-tip="' +
             esc('已启用 WireGuard 接入（' + (c.wgListen || '监听未填') + '，' + (c.wgClients || 0) + ' 个客户端）') +
             '">' + icon('shield') + '</span>'
           : '';
@@ -806,7 +806,7 @@
           '</span>' +
           '<button type="button" class="config-open" data-cfg-action="preview" aria-label="' +
           esc('预览配置 ' + c.name) +
-          '" title="点击卡片预览完整配置"><span class="config-title-text">' +
+          '" data-tip="点击卡片预览完整配置"><span class="config-title-text">' +
           esc(c.name) +
           '</span></button>' +
           wgFlagHtml +

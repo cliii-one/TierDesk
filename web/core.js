@@ -72,6 +72,102 @@
     );
   }
 
+  /* ---------- 自定义悬浮提示（替代浏览器原生 title） ---------- */
+  var tipEl = null;
+  var tipTarget = null;
+
+  function tipElement() {
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+      tipEl.className = 'ui-tip';
+      tipEl.setAttribute('role', 'tooltip');
+      tipEl.hidden = true;
+      document.body.appendChild(tipEl);
+    }
+    return tipEl;
+  }
+
+  function hideTip() {
+    tipTarget = null;
+    if (tipEl) {
+      tipEl.hidden = true;
+      tipEl.textContent = '';
+    }
+  }
+
+  function positionTip(target, tip) {
+    var gap = 8;
+    var rect = target.getBoundingClientRect();
+    var width = tip.offsetWidth;
+    var height = tip.offsetHeight;
+    var maxLeft = Math.max(gap, window.innerWidth - width - gap);
+    var left = Math.min(Math.max(gap, rect.left + rect.width / 2 - width / 2), maxLeft);
+    // 优先显示在元素下方；下方空间不够时翻到上方。
+    var top = rect.bottom + gap;
+    if (top + height > window.innerHeight - gap) {
+      top = rect.top - height - gap;
+    }
+    if (top < gap) top = gap;
+    tip.style.left = Math.round(left) + 'px';
+    tip.style.top = Math.round(top) + 'px';
+  }
+
+  function showTip(target) {
+    var text = target.getAttribute('data-tip');
+    if (!text) {
+      hideTip();
+      return;
+    }
+    if (tipTarget === target && tipEl && !tipEl.hidden) return;
+    tipTarget = target;
+    var tip = tipElement();
+    tip.textContent = text;
+    tip.hidden = false;
+    positionTip(target, tip);
+  }
+
+  function tipClosest(node) {
+    return node && node.closest ? node.closest('[data-tip]') : null;
+  }
+
+  document.addEventListener('mouseover', function (e) {
+    var target = tipClosest(e.target);
+    if (target) showTip(target);
+  });
+  document.addEventListener('mouseout', function (e) {
+    var target = tipClosest(e.target);
+    if (!target || tipTarget !== target) return;
+    // 在同一个提示目标内部移动时不闪烁。
+    if (e.relatedTarget && target.contains(e.relatedTarget)) return;
+    hideTip();
+  });
+  document.addEventListener('focusin', function (e) {
+    var target = tipClosest(e.target);
+    if (!target) return;
+    // 只在键盘聚焦时显示，避免鼠标点击按钮后弹出一个提示。
+    try {
+      if (target.matches(':focus-visible')) showTip(target);
+    } catch (err) {
+      /* 旧浏览器不支持 :focus-visible 时忽略 */
+    }
+  });
+  document.addEventListener('focusout', function (e) {
+    var target = tipClosest(e.target);
+    if (target && tipTarget === target) hideTip();
+  });
+  document.addEventListener('pointerdown', hideTip, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') hideTip();
+  }, true);
+  window.addEventListener('scroll', hideTip, true);
+  window.addEventListener('resize', hideTip);
+  // 页面轮询会整体替换局部 DOM；目标被移除后同步收起提示，避免残留在屏幕上。
+  if (window.MutationObserver) {
+    new MutationObserver(function () {
+      if (tipTarget && !document.contains(tipTarget)) hideTip();
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
   /* ---------- API 请求 ---------- */
   function api(path, opts) {
     opts = opts || {};

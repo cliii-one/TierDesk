@@ -142,7 +142,7 @@
         var fullVer = state.meta.coreVersion || '';
         var verEl = cv.querySelector('.core-badge-ver');
         if (verEl) verEl.textContent = fullVer ? fmt.shortCore(fullVer) : '—';
-        cv.title = fullVer ? 'EasyTier 内核版本：' + fullVer : 'EasyTier 内核版本';
+        cv.setAttribute('data-tip', fullVer ? 'EasyTier 内核版本：' + fullVer : 'EasyTier 内核版本');
       }
     }
   }
@@ -291,7 +291,7 @@
       '</span></div><div class="kpi-value' +
       (mono ? ' kpi-value--mono' : '') +
       '"' +
-      (title ? ' title="' + esc(title) + '"' : '') +
+      (title ? ' data-tip="' + esc(title) + '"' : '') +
       '>' +
       esc(value) +
       '</div></div>'
@@ -309,7 +309,7 @@
     var via = route && route.nextHop && route.nextHop !== 'DIRECT' ? route.nextHop : '';
     if (fmt.isPublicServer(via)) via = '公共共享节点';
     var pathCell = peer.cost === 'Local' ? '<td>—</td>' :
-      via ? '<td><span class="path-chip path-chip--relay" title="路径延迟 ' + (route.pathLatency > 0 ? fmt.fmtLatency(route.pathLatency) : '未知') + '">' +
+      via ? '<td><span class="path-chip path-chip--relay" data-tip="路径延迟 ' + (route.pathLatency > 0 ? fmt.fmtLatency(route.pathLatency) : '未知') + '">' +
         esc('经由 ' + via) + '<small>' + route.pathLen + ' 跳</small></span></td>' :
       '<td><span class="path-chip">直连</span></td>';
     var rawIpv4 = String(peer.ipv4 || '').trim();
@@ -320,11 +320,11 @@
     var rawName = String(peer.hostname || '—');
     // 公共共享节点：主机名显示为「公共共享节点」，原始实例名与地址放入悬停提示
     var nameCell = isPublic
-      ? '<span class="peer-host peer-host--public" title="' + esc(publicServerTitle(peer.hostname)) + '">' +
+      ? '<span class="peer-host peer-host--public" data-tip="' + esc(publicServerTitle(peer.hostname)) + '">' +
         icon('globe', 'ic--sm') + '<span>公共共享节点</span></span>'
       : '<span class="peer-host">' + icon('server', 'ic--sm') + '<span>' + esc(rawName) + '</span></span>';
     var ipCell = isPublic
-      ? '<td class="peer-server-cell" title="' + esc(rawIpv4 ? '公共服务器地址：' + rawIpv4 : '公共共享节点') + '">公共服务器</td>'
+      ? '<td class="peer-server-cell" data-tip="' + esc(rawIpv4 ? '公共服务器地址：' + rawIpv4 : '公共共享节点') + '">公共服务器</td>'
       : '<td class="mono">' + esc(ipv4) + '</td>';
     var rowClass = peer.cost === 'Local' ? ' class="peer-row--local"' : (isPublic ? ' class="peer-row--public"' : '');
     return (
@@ -339,7 +339,7 @@
       '<td class="num">' + esc(fmt.fmtBytes(peer.rx_bytes)) + '</td>' +
       '<td>' + esc(peer.tunnel_proto || '—') + '</td>' +
       '<td' +
-      (fmt.natOfficial(peer.nat_type) ? ' title="' + esc('官方名称：' + fmt.natOfficial(peer.nat_type)) + '"' : '') +
+      (fmt.natOfficial(peer.nat_type) ? ' data-tip="' + esc(fmt.natOfficial(peer.nat_type)) + '"' : '') +
       '>' +
       esc(fmt.natType(peer.nat_type)) +
       '</td>' +
@@ -629,7 +629,7 @@
       ' · ' + (isFinite(latency) ? fmt.fmtLatency(latency) : '延迟未知') + pathLat;
     var title = (publicNode ? publicServerTitle(peer.hostname) : name) + '，' + detail;
     return '<div class="topo-peer tone-' + fmt.latencyTone(latency) + '" tabindex="0" role="img" aria-label="' + esc(title) +
-      '" title="' + esc(title) + '" data-relay="' + (peer.cost !== 'p2p') + '">' +
+      '" data-tip="' + esc(title) + '" data-relay="' + (peer.cost !== 'p2p') + '">' +
       '<span class="topo-symbol' + (publicNode ? ' is-public' : '') + '">' + icon(publicNode ? 'globe' : 'server') + '</span>' +
       '<div class="topo-copy"><span class="topo-name">' + esc(name) + '</span><span class="topo-detail">' + esc(detail) + '</span></div></div>';
   }
@@ -649,7 +649,7 @@
       '<svg class="topology-svg" aria-hidden="true"></svg>' +
       '<div class="topo-side topo-left">' + shown.slice(0, split).map(render).join('') + '</div>' +
       '<div class="topo-hub"><span class="topo-core">' + icon('logo') + '</span>' +
-      '<span class="topo-name" title="' + esc(host) + '">' + esc(host) + '</span>' +
+      '<span class="topo-name" data-tip="' + esc(host) + '">' + esc(host) + '</span>' +
       '<span class="topo-detail">本机' + (ip ? ' · ' + esc(ip) : '') + '</span></div>' +
       '<div class="topo-side topo-right">' + shown.slice(split).map(render).join('') + '</div></div>' +
       (peers.length > shown.length ? '<div class="topo-more">另有 ' + (peers.length - shown.length) + ' 个对端，见下方表格</div>' : '');
@@ -683,7 +683,7 @@
       '<div class="page-head"><div><h1>概览</h1>' +
       '<p class="page-sub">查看网络运行状态、连接拓扑与对端节点</p></div>' +
       (meta
-        ? '<button type="button" class="page-head-meta" data-ov-action="refresh" title="刷新状态">' + icon('refresh', 'ic--sm') + '<span>' + esc(meta) + '</span></button>'
+        ? '<button type="button" class="page-head-meta" data-ov-action="refresh" data-tip="刷新状态">' + icon('refresh', 'ic--sm') + '<span>' + esc(meta) + '</span></button>'
         : '') +
       '</div>'
     );
@@ -817,7 +817,7 @@
       kpi('server', '主机名', hostname) +
       kpi('wifi', '虚拟 IP', ipv4, true) +
       kpi('link', '网络名称', networkName) +
-      kpi('globe', 'NAT 类型', nat, false, natOfficial ? '官方名称：' + natOfficial : '') +
+      kpi('globe', 'NAT 类型', nat, false, natOfficial) +
       '</div>' +
       trafficPanel() +
       '<section class="card span-12 topology-card">' +

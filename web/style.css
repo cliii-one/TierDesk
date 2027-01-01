@@ -2361,6 +2361,30 @@ input[type="password"]::-ms-clear {
   tab-size: 2;
 }
 
+/* 自定义悬浮提示：替代浏览器原生 title，统一主题配色与圆角阴影 */
+.ui-tip {
+  position: fixed;
+  z-index: 400;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+}
+
+.ui-tip[hidden] {
+  display: none;
+}
+
 /* ---------- 12. Toast ---------- */
 .toast-host {
   position: fixed;

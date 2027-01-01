@@ -110,9 +110,9 @@
       '<div class="wg-field"><span>虚拟 IP</span><code>' + ET.esc(client.virtualIp || '—') + '</code></div>' +
       '<div class="wg-field"><span>连接端点</span><code>' + ET.esc(maskEndpoint(client.endpoint)) + '</code></div>' +
       '<div class="wg-actions"><button type="button" class="icon-btn" data-wg-action="view-config" data-client="' + name +
-      '" aria-label="查看 ' + name + ' 的配置与二维码" title="查看配置与二维码">' + ET.icon('qr') + '</button>' +
+      '" aria-label="查看 ' + name + ' 的配置与二维码" data-tip="查看配置与二维码">' + ET.icon('qr') + '</button>' +
       '<a class="icon-btn" data-download="' + name + '" href="' + ET.esc(downloadUrlFor(client.name)) +
-      '" download="tierdesk-' + name + '.conf" aria-label="下载 ' + name + ' 的配置文件" title="下载配置文件">' + ET.icon('download') + '</a></div>' +
+      '" download="tierdesk-' + name + '.conf" aria-label="下载 ' + name + ' 的配置文件" data-tip="下载配置文件">' + ET.icon('download') + '</a></div>' +
       (extra.length ? '<div class="wg-extra">' + ET.esc(extra.join(' · ')) + '</div>' : '') +
       (client.error ? '<div class="alert alert--danger">' + ET.esc(client.error) + '</div>' : '') + '</article>';
   }

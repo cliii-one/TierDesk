@@ -105,7 +105,7 @@
     return (
       '<section class="card cred-result-card">' +
       '<div class="card-head"><h2 class="card-title">' + ET.icon('check') + '新凭证已生成</h2>' +
-      '<button type="button" class="icon-btn" data-cred-action="dismiss" aria-label="关闭提示" title="关闭">' + ET.icon('x') + '</button></div>' +
+      '<button type="button" class="icon-btn" data-cred-action="dismiss" aria-label="关闭提示" data-tip="关闭">' + ET.icon('x') + '</button></div>' +
       '<div class="cred-secret-box">' +
       '<div class="cred-secret-row"><span class="cred-secret-label">凭证 ID</span>' +
       '<code class="cred-secret-value">' + ET.esc(g.credentialId) + '</code></div>' +
@@ -132,13 +132,13 @@
     return (
       '<li class="cred-item' + (expired ? ' cred-item--expired' : '') + '">' +
       '<div class="cred-item-main">' +
-      '<code class="cred-id" title="' + ET.esc(item.credentialId) + '">' + ET.esc(item.credentialId) + '</code>' +
+      '<code class="cred-id" data-tip="' + ET.esc(item.credentialId) + '">' + ET.esc(item.credentialId) + '</code>' +
       '<div class="cred-meta">' +
       '<span class="cred-expiry">' + ET.esc(ET.fmt.fmtDateTime(item.expiryUnix)) +
       ' · ' + ET.esc(remainingText(item.expiryUnix)) + '</span>' +
       '<span class="cred-tags">' + groups +
       (item.reusable ? '<span class="badge badge--neutral">可复用</span>' : '<span class="badge badge--warning">一次性</span>') +
-      (fp ? '<span class="cred-fp" title="公钥指纹">指纹 ' + ET.esc(fp) + '</span>' : '') +
+      (fp ? '<span class="cred-fp" data-tip="公钥指纹">指纹 ' + ET.esc(fp) + '</span>' : '') +
       '</span></div></div>' +
       '<button type="button" class="btn btn--ghost btn--sm cred-revoke" data-cred-action="revoke" data-id="' +
       ET.esc(item.credentialId) + '">' + ET.icon('trash') + '<span>撤销</span></button>' +
