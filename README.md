@@ -101,7 +101,7 @@ bash scripts/build.sh --signed
 
 仓库内置工作流 [`.github/workflows/build.yml`](.github/workflows/build.yml)：
 
-- **触发方式**：推送 `main` 分支、推送 `v*` 标签（如 `v0.1.45`）、或在 Actions 页面手动运行 `Build fnOS Packages`。
+- **触发方式**：推送 `main` 分支、推送 `v*` 标签（如 `v0.1.45`）、或在 Actions 页面手动运行 `构建 fnOS 安装包（ARM + x86）`。
 - **构建内容**：`ubuntu-latest` 上安装 Go 与 fnpack 1.3.4，调用 `scripts/build.sh` 交叉编译 ARM 与 x86 两个安装包，上传为 Actions Artifacts。
 - **标签发布**：推送的标签必须与 `VERSION` 一致；标签构建成功后自动创建 GitHub Release 并附上 `_arm.fpk` 与 `_x86.fpk`。
 - **签名证书（可选）**：在仓库 `Settings → Secrets and variables → Actions` 添加两个 Secrets：

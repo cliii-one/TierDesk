@@ -38,7 +38,7 @@ func main() {
 		if err := writePNG(path, img); err != nil {
 			fatal(err)
 		}
-		fmt.Printf("icon: %s (%dx%d)\n", path, t.size, t.size)
+		fmt.Printf("生成图标：%s（%dx%d）\n", path, t.size, t.size)
 	}
 }
 

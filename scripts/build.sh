@@ -134,10 +134,10 @@ fetch_core_zip() {
   local url="$2"
   local part="${zip_path}.part"
   local attempt rc downloaded=0
-  echo "    下载：$url"
+  echo "    开始下载内核包：$url"
   for attempt in 1 2 3 4 5 6 7 8; do
     rc=0
-    curl -fL -C - --connect-timeout 15 --max-time 1800 --speed-limit 512 --speed-time 90 -o "$part" "$url" || rc=$?
+    curl -fsSL -C - --connect-timeout 15 --max-time 1800 --speed-limit 512 --speed-time 90 -o "$part" "$url" || rc=$?
     if [ "$rc" = "0" ]; then
       downloaded=1
       break
@@ -155,6 +155,7 @@ fetch_core_zip() {
     exit 1
   fi
   mv "$part" "$zip_path"
+  echo "    内核包下载完成"
 }
 
 export GOPROXY="${GOPROXY:-https://goproxy.cn,direct}"
@@ -195,7 +196,7 @@ for ARCH in $ARCH_LIST; do
     -ldflags "-s -w -X main.version=${VERSION}" \
     -o "$ARCH_OUT/tierdesk-manager" .
   chmod 0755 "$ARCH_OUT/tierdesk-manager"
-  ls -lh "$ARCH_OUT/tierdesk-manager"
+  echo "    管理器已编译：$(du -h "$ARCH_OUT/tierdesk-manager" | awk '{print $1}')"
 
   echo "==> 获取 EasyTier 内核 v${CORE_VERSION}（${ARCH}，带 SHA-256 校验）"
   ZIP_PATH="build/cache/${CORE_ZIP_NAME}"
@@ -233,12 +234,15 @@ for ARCH in $ARCH_LIST; do
   chmod 0755 "$ARCH_OUT/core/easytier-core" "$ARCH_OUT/core/easytier-cli"
   if command -v file >/dev/null 2>&1; then
     FILE_OUT="$(file "$ARCH_OUT/core/easytier-core" "$ARCH_OUT/core/easytier-cli")"
-    echo "$FILE_OUT"
     EXPECT_MARKER="$(arch_file_marker "$ARCH")"
     echo "$FILE_OUT" | grep -q "$EXPECT_MARKER" || {
       echo "错误：解压出的内核不是 ${EXPECT_MARKER} 可执行文件" >&2
+      echo "$FILE_OUT" >&2
       exit 1
     }
+    echo "    内核文件架构校验通过：${EXPECT_MARKER}"
+  else
+    echo "    未找到 file 命令，跳过内核文件架构校验"
   fi
   if arch_can_run "$ARCH"; then
     CORE_VER_LINE="$("$ARCH_OUT/core/easytier-core" --version 2>&1 | head -n 1 || true)"
@@ -247,7 +251,7 @@ for ARCH in $ARCH_LIST; do
     echo "    内核版本：跳过（当前构建机架构无法执行 ${ARCH} 二进制）"
   fi
 
-  echo "==> [3/3] 组装 fpk（${SUFFIX}）并调用 fnpack"
+  echo "==> [3/3] 组装安装包目录（${SUFFIX}）并调用 fnpack 打包"
   STAGE="build/fpk-${SUFFIX}"
   rm -rf "$STAGE"
   mkdir -p "$STAGE"
@@ -282,11 +286,23 @@ for ARCH in $ARCH_LIST; do
   # 注意：fnpack 会在临时目录组装包再归档，必须使用权限正常的临时目录（默认 /tmp）。
   # 本项目的 TMPDIR 指向工程内 .tmp 仅用于 go build（宿主 /tmp 存在执行/权限限制）；
   # 若沿用该 TMPDIR，部分文件系统上新建目录权限为 0 会被原样写进包内。
+  PACK_LOG="$BASE/build/fnpack-${SUFFIX}.log"
+  PACK_RC=0
   if [ "$SIGNED" = "1" ]; then
-    TMPDIR="$FNOS_TMPDIR" fnpack build -d "$STAGE"
+    echo "    正在以签名模式打包…"
+    TMPDIR="$FNOS_TMPDIR" fnpack build -d "$STAGE" >"$PACK_LOG" 2>&1 || PACK_RC=$?
   else
-    TMPDIR="$FNOS_TMPDIR" fnpack build --nosign -d "$STAGE"
+    echo "    正在打包（未签名模式，安装时飞牛会提示未经验证应用）…"
+    TMPDIR="$FNOS_TMPDIR" fnpack build --nosign -d "$STAGE" >"$PACK_LOG" 2>&1 || PACK_RC=$?
   fi
+  if [ "$PACK_RC" != "0" ]; then
+    echo "错误：fnpack 打包失败，输出如下：" >&2
+    cat "$PACK_LOG" >&2
+    rm -f "$PACK_LOG"
+    exit 1
+  fi
+  echo "    fnpack 打包成功"
+  rm -f "$PACK_LOG"
   if [ ! -f "$FPK_SRC" ]; then
     echo "错误：fnpack 未产出 .fpk 文件（请检查上方输出）" >&2
     exit 1
@@ -294,11 +310,12 @@ for ARCH in $ARCH_LIST; do
   FPK_DST="$BASE/dist/tierdesk_${VERSION}_${SUFFIX}.fpk"
   mv -f "$FPK_SRC" "$FPK_DST"
   rm -rf "$CORE_TMP" "$STAGE"
-  echo "    产物：$FPK_DST"
-  ls -lh "$FPK_DST"
-  sha256sum "$FPK_DST"
+  echo "    产物：$FPK_DST（$(du -h "$FPK_DST" | awk '{print $1}')）"
+  echo "    摘要：$(sha256sum "$FPK_DST" | awk '{print $1}')"
 done
 
 echo "===== 全部完成 ====="
-ls -lh dist/tierdesk_"${VERSION}"_*.fpk
+for f in dist/tierdesk_"${VERSION}"_*.fpk; do
+  echo "    产物：$f（$(du -h "$f" | awk '{print $1}')）"
+done
 echo "安装方式：应用中心 → 手动安装 → 选择与 NAS 架构匹配的 .fpk（ARM 选 _arm，x86 选 _x86）。"
