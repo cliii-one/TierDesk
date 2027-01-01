@@ -259,3 +259,7 @@ H1 22px/600（移动 20px）、H2 16px/600、正文 14px/1.6、辅助 12px；KPI
 ## 0.1.45 双架构打包支持
 - 无界面变更。构建脚本重构为按架构循环：默认同时产出 `dist/tierdesk_<ver>_arm.fpk`（`platform=arm`，arm64/ARM aarch64 二进制）与 `dist/tierdesk_<ver>_x86.fpk`（`platform=x86`，amd64/x86-64 二进制）。
 - 新增 `--arch arm|amd64|all` 参数；官方 x86_64 内核包纳入 SHA-256 校验；`fpk/` 目录保持为 ARM 模板，x86 包在 `build/fpk-x86/` 独立组装，避免污染源目录。
+
+## 0.1.46 界面与文档整理
+- 移除 WireGuard 客户端配置弹窗的四步接入提示及对应 `.wg-steps` / `.wg-step-num` 样式，保留 Endpoint 提示与二维码。
+- README 重写为常规开发文档结构并精简文案；项目说明去掉架构与 Docker 宣传语；构建日志与工作流步骤中文化。
