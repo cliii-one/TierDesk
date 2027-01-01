@@ -1,0 +1,14 @@
+#!/bin/bash
+# 安装后初始化：创建运行数据目录并收紧权限；不改动用户配置。
+set -e
+
+PKGVAR="${TRIM_PKGVAR:?TRIM_PKGVAR is required}"
+APPDEST="${TRIM_APPDEST:?TRIM_APPDEST is required}"
+
+mkdir -p "${PKGVAR}/configs" "${PKGVAR}/logs" "${PKGVAR}/xdg"
+chmod 700 "${PKGVAR}/configs" "${PKGVAR}/logs" "${PKGVAR}/xdg" 2>/dev/null || true
+
+# 确保二进制具备执行权限（部分解包方式可能丢失执行位）。
+chmod +x "${APPDEST}/bin/tierdesk-manager" "${APPDEST}/bin/easytier-core" "${APPDEST}/bin/easytier-cli" 2>/dev/null || true
+
+exit 0

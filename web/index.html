@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>TierDesk</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- 内联 SVG 图标精灵：全部线性图标，无 emoji、无外部字体/图标库 -->
+    <svg class="svg-sprite" aria-hidden="true" focusable="false" width="0" height="0">
+      <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="4.5" r="2.2" />
+        <circle cx="4.8" cy="18.5" r="2.2" />
+        <circle cx="19.2" cy="18.5" r="2.2" />
+        <path d="M10.4 6.3 6 16.6M13.6 6.3 18 16.6M7 18.5h10" />
+      </symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7.5" height="7.5" rx="1.8" />
+        <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8" />
+        <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8" />
+        <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="6" x2="20" y2="6" /><circle cx="9" cy="6" r="2" fill="var(--surface)" />
+        <line x1="4" y1="12" x2="20" y2="12" /><circle cx="15" cy="12" r="2" fill="var(--surface)" />
+        <line x1="4" y1="18" x2="20" y2="18" /><circle cx="7" cy="18" r="2" fill="var(--surface)" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" />
+        <path d="M9 12l2 2 4-4" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+        <path d="M14 3v5h5" /><line x1="9" y1="13" x2="15" y2="13" /><line x1="9" y1="17" x2="13" y2="17" />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 11a8 8 0 0 0-14.5-4.5L4 8" /><path d="M4 4v4h4" />
+        <path d="M4 13a8 8 0 0 0 14.5 4.5L20 16" /><path d="M20 20v-4h-4" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 7h16" /><path d="M10 11v6M14 11v6" />
+        <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" />
+      </symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+      </symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.2" /></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M4 21h16" />
+      </symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 12h5l3-8 4 16 3-8h5" />
+      </symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20V4m-7 7 7-7 7 7" />
+      </symbol>
+      <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" />
+        <path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1" />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
+      </symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /><line x1="4" y1="4" x2="20" y2="20" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3 2 20h20L12 3z" /><line x1="12" y1="9" x2="12" y2="14" /><circle cx="12" cy="17" r="0.9" fill="currentColor" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" /><path d="M8 12l3 3 5-6" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 9l6 6 6-6" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" /><line x1="12" y1="11" x2="12" y2="17" /><circle cx="12" cy="7.5" r="0.9" fill="currentColor" />
+      </symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
+      </symbol>
+      <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" />
+        <line x1="7" y1="7.5" x2="7.01" y2="7.5" /><line x1="7" y1="16.5" x2="7.01" y2="16.5" />
+      </symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="7" y="7" width="10" height="10" rx="2" />
+        <rect x="10.5" y="10.5" width="3" height="3" rx="0.8" />
+        <path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4" />
+      </symbol>
+      <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9a13 13 0 0 1 16 0" /><path d="M7 12.5a8.5 8.5 0 0 1 10 0" /><path d="M10 16a4 4 0 0 1 4 0" /><circle cx="12" cy="19" r="1" fill="currentColor" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+      </symbol>
+      <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="8" cy="15" r="4" /><path d="M11 12l8-8" /><path d="M16 5l3 3" /><path d="M14 7l2 2" />
+      </symbol>
+      <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v9" /><path d="M6.5 6.5a8 8 0 1 0 11 0" />
+      </symbol>
+    </svg>
+
+    <a class="skip-link" href="#main">跳到主要内容</a>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark"><svg class="ic" aria-hidden="true"><use href="#i-logo"></use></svg></span>
+          <div class="brand-text">
+            <div class="brand-name">TierDesk</div>
+          </div>
+        </div>
+
+        <nav class="tabs" role="tablist" aria-label="主导航">
+          <button id="tab-overview" class="tab" role="tab" data-tab="overview" aria-selected="true" aria-controls="page-overview" tabindex="0">
+            <svg class="ic" aria-hidden="true"><use href="#i-grid"></use></svg><span>概览</span>
+          </button>
+          <button id="tab-configs" class="tab" role="tab" data-tab="configs" aria-selected="false" aria-controls="page-configs" tabindex="-1">
+            <svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg><span>配置</span>
+          </button>
+          <button id="tab-wg" class="tab" role="tab" data-tab="wg" aria-selected="false" aria-controls="page-wg" tabindex="-1">
+            <svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg><span>WireGuard</span>
+          </button>
+          <button id="tab-credentials" class="tab" role="tab" data-tab="credentials" aria-selected="false" aria-controls="page-credentials" tabindex="-1">
+            <svg class="ic" aria-hidden="true"><use href="#i-key"></use></svg><span>凭证</span>
+          </button>
+          <button id="tab-logs" class="tab" role="tab" data-tab="logs" aria-selected="false" aria-controls="page-logs" tabindex="-1">
+            <svg class="ic" aria-hidden="true"><use href="#i-file"></use></svg><span>日志</span>
+          </button>
+        </nav>
+
+        <div class="topbar-meta">
+          <span class="core-badge" id="coreVer" title="EasyTier 内核版本">
+            <svg class="ic core-badge-ic" aria-hidden="true"><use href="#i-cpu"></use></svg>
+            <span class="core-badge-name">EasyTier</span>
+            <span class="core-badge-ver">—</span>
+          </span>
+          <span class="status-pill status-pill--stopped" id="statusPill" role="status" aria-live="off">
+            <span class="dot"></span><span class="status-text">加载中</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="container" tabindex="-1">
+      <section id="page-overview" class="page is-active" role="tabpanel" aria-labelledby="tab-overview">
+        <div id="overviewRoot"></div>
+      </section>
+
+      <section id="page-configs" class="page" role="tabpanel" aria-labelledby="tab-configs">
+        <div id="configsRoot"></div>
+      </section>
+
+      <section id="page-wg" class="page" role="tabpanel" aria-labelledby="tab-wg">
+        <div id="wgRoot"></div>
+      </section>
+
+      <section id="page-credentials" class="page" role="tabpanel" aria-labelledby="tab-credentials">
+        <div id="credentialsRoot"></div>
+      </section>
+
+      <section id="page-logs" class="page" role="tabpanel" aria-labelledby="tab-logs">
+        <div class="page-head">
+          <div>
+            <h1>日志</h1>
+            <p class="page-sub" id="logHint" aria-live="off">正在读取运行记录…</p>
+          </div>
+          <div class="segmented" role="group" aria-label="日志视图">
+            <button type="button" id="logSimple" aria-pressed="true">简明事件</button>
+            <button type="button" id="logRaw" aria-pressed="false">原始日志</button>
+          </div>
+        </div>
+        <section class="card logs-card">
+          <div class="toolbar">
+            <div id="logFilters" role="group" aria-label="事件级别">
+              <button type="button" data-level="all" aria-pressed="true">全部</button>
+              <button type="button" data-level="warn" aria-pressed="false">警告</button>
+              <button type="button" data-level="error" aria-pressed="false">错误</button>
+            </div>
+            <label class="toolbar-item">
+              <span class="sr-only">日志文件</span>
+              <span class="select-wrap">
+                <select id="logFile" class="select" aria-label="日志文件"></select>
+                <svg class="ic select-arrow" aria-hidden="true"><use href="#i-file"></use></svg>
+              </span>
+            </label>
+            <label class="toolbar-item">
+              <span class="sr-only">显示行数</span>
+              <span class="select-wrap">
+                <select id="logLines" class="select" aria-label="显示行数">
+                  <option value="100">最后 100 行</option>
+                  <option value="300" selected>最后 300 行</option>
+                  <option value="600">最后 600 行</option>
+                  <option value="1000">最后 1000 行</option>
+                </select>
+                <svg class="ic select-arrow" aria-hidden="true"><use href="#i-file"></use></svg>
+              </span>
+            </label>
+            <button type="button" class="btn btn--secondary btn--sm" id="logRefresh">
+              <svg class="ic" aria-hidden="true"><use href="#i-refresh"></use></svg><span>刷新</span>
+            </button>
+            <button type="button" class="btn btn--ghost btn--sm" id="logCopy">
+              <svg class="ic" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制摘要</span>
+            </button>
+          </div>
+          <div class="log-view" id="logView" tabindex="0" role="region" aria-label="日志内容">
+            <div id="logText" class="log-text"></div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div id="toastHost" class="toast-host" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="modalRoot"></div>
+
+    <noscript>
+      <div class="noscript">需要启用 JavaScript 才能使用 TierDesk 管理界面。</div>
+    </noscript>
+
+    <script src="core.js"></script>
+    <script src="config.js"></script>
+    <script src="wg.js"></script>
+    <script src="credentials.js"></script>
+    <script src="logs.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

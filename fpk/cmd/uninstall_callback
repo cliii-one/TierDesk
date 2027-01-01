@@ -1,0 +1,6 @@
+#!/bin/bash
+# 卸载后清理：仅移除 socket 残留，保留用户配置数据（重新安装前请自行备份）。
+if [ -n "${TRIM_APPDEST:-}" ]; then
+  rm -f "${TRIM_APPDEST}/tierdesk.sock"
+fi
+exit 0

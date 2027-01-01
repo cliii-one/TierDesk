@@ -1,0 +1,54 @@
+# ============================================================
+# TierDesk 仓库忽略规则
+# 约定：敏感文件、测试文件、构建/测试产物一律不提交到 GitHub
+# ============================================================
+
+# ---------- 构建产物与缓存 ----------
+/build/
+/dist/
+/.tmp/
+/.dev-data/
+/fpk/app/bin/
+*.fpk
+*.test
+coverage.out
+coverage.html
+
+# ---------- 测试文件与测试截图（不上传） ----------
+*_test.go
+/tests/
+/test/
+/preview-*/
+/preview/
+
+# ---------- 签名证书与密钥（禁止上传） ----------
+*.key
+*.crt
+*.csr
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+/fnos-signing/
+/certificates/
+/secrets/
+/developer.*
+
+# ---------- 环境变量与本地运行数据 ----------
+.env
+.env.*
+/data/
+/logs/
+/state.json
+/credentials.json
+*.log
+
+# ---------- 编辑器 / 系统临时文件 ----------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*.iml

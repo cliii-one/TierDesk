@@ -1,0 +1,14 @@
+{
+  ".url": {
+    "tierdesk.main": {
+      "title": "TierDesk",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/tierdesk",
+      "gatewaySocket": "tierdesk.sock",
+      "url": "/app/tierdesk/",
+      "allUsers": true
+    }
+  }
+}
