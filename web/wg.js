@@ -314,12 +314,6 @@
           '</div>' +
           '<div class="wg-qr-box">' +
           '<img class="wg-qr-img" alt="" loading="lazy" />' +
-          '<ol class="wg-steps">' +
-          '<li><span class="wg-step-num">1</span><span>手机安装 WireGuard 客户端，扫码添加隧道（或导入左侧配置）。</span></li>' +
-          '<li><span class="wg-step-num">2</span><span>在手机 App 中打开该隧道的开关；仅添加不开启不会在线。</span></li>' +
-          '<li><span class="wg-step-num">3</span><span>确认 Endpoint 可达：同 Wi-Fi 用 NAS 内网 IP:端口；外网需放行/转发 UDP 端口 <span class="mono wg-port"></span>，或使用公网 IPv6 / DDNS（路由器需允许入站）。</span></li>' +
-          '<li><span class="wg-step-num">4</span><span>连接建立后等待 10~30 秒再刷新本页，状态应变为“在线”。</span></li>' +
-          '</ol>' +
           '</div>' +
           '</div>';
         body.querySelector('strong').textContent = clientName;
@@ -333,8 +327,6 @@
         var img = body.querySelector('.wg-qr-img');
         img.src = qrUrl;
         img.alt = '客户端 ' + clientName + ' 的 WireGuard 配置二维码';
-        var port = String(data.endpoint || '').split(':').pop() || '';
-        body.querySelector('.wg-port').textContent = port || '—';
 
         // 右上角 X 已可关闭弹窗，去掉重复的“关闭”；下载入口保留在客户端卡片上，弹窗内不再重复放“下载 .conf”
         var footer = document.createElement('div');
