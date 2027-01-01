@@ -191,17 +191,12 @@ for ARCH in $ARCH_LIST; do
   mkdir -p "$ARCH_OUT/core"
   echo "===== 开始构建 ${ARCH}（GOARCH=${GOARCH}，fpk platform=${PLATFORM}） ====="
 
-  echo "==> [2/3] 编译 Go 管理器与路由助手（linux/${GOARCH}，静态链接）"
+  echo "==> [2/3] 编译 Go 管理器（linux/${GOARCH}，静态链接）"
   CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" "$GO_BIN" build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" \
     -o "$ARCH_OUT/tierdesk-manager" .
   chmod 0755 "$ARCH_OUT/tierdesk-manager"
-  # 最小权限路由助手：运行时由 root 生命周期脚本授予 cap_net_admin，仅用于添加 WireGuard 回程路由。
-  CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" "$GO_BIN" build -trimpath \
-    -ldflags "-s -w" \
-    -o "$ARCH_OUT/core/tierdesk-route" ./tools/routehelper
-  chmod 0755 "$ARCH_OUT/core/tierdesk-route"
-  echo "    管理器已编译：$(du -h "$ARCH_OUT/tierdesk-manager" | awk '{print $1}')；路由助手：$(du -h "$ARCH_OUT/core/tierdesk-route" | awk '{print $1}')"
+  echo "    管理器已编译：$(du -h "$ARCH_OUT/tierdesk-manager" | awk '{print $1}')"
 
   echo "==> 获取 EasyTier 内核 v${CORE_VERSION}（${ARCH}，带 SHA-256 校验）"
   ZIP_PATH="build/cache/${CORE_ZIP_NAME}"
@@ -273,16 +268,16 @@ for ARCH in $ARCH_LIST; do
     exit 1
   }
   rm -rf "$STAGE/app/bin" && mkdir -p "$STAGE/app/bin"
-  cp -f "$ARCH_OUT/tierdesk-manager" "$ARCH_OUT/core/easytier-core" "$ARCH_OUT/core/easytier-cli" "$ARCH_OUT/core/tierdesk-route" "$STAGE/app/bin/"
+  cp -f "$ARCH_OUT/tierdesk-manager" "$ARCH_OUT/core/easytier-core" "$ARCH_OUT/core/easytier-cli" "$STAGE/app/bin/"
   find "$STAGE" -type d -exec chmod 0755 {} + 2>/dev/null || true
   find "$STAGE" -type f ! -name '*.sh' -exec chmod 0644 {} + 2>/dev/null || true
-  chmod 0755 "$STAGE/app/bin/tierdesk-manager" "$STAGE/app/bin/easytier-core" "$STAGE/app/bin/easytier-cli" "$STAGE/app/bin/tierdesk-route"
+  chmod 0755 "$STAGE/app/bin/tierdesk-manager" "$STAGE/app/bin/easytier-core" "$STAGE/app/bin/easytier-cli"
   chmod 0755 "$STAGE"/cmd/* 2>/dev/null || true
   # 仓库内的 fpk 目录保留为 ARM 模板，同步 ARM 构建产物便于直接本地调试打包。
   if [ "$ARCH" = "arm" ]; then
     rm -rf fpk/app/bin && mkdir -p fpk/app/bin
-    cp -f "$ARCH_OUT/tierdesk-manager" "$ARCH_OUT/core/easytier-core" "$ARCH_OUT/core/easytier-cli" "$ARCH_OUT/core/tierdesk-route" fpk/app/bin/
-    chmod 0755 fpk/app/bin/tierdesk-manager fpk/app/bin/easytier-core fpk/app/bin/easytier-cli fpk/app/bin/tierdesk-route
+    cp -f "$ARCH_OUT/tierdesk-manager" "$ARCH_OUT/core/easytier-core" "$ARCH_OUT/core/easytier-cli" fpk/app/bin/
+    chmod 0755 fpk/app/bin/tierdesk-manager fpk/app/bin/easytier-core fpk/app/bin/easytier-cli
   fi
 
   # 只使用 fnpack 在当前构建目录生成的包，避免把 dist 中的历史版本误当成新包。

@@ -15,97 +15,11 @@ PID_FILE="${PKGVAR}/manager.pid"
 LOG_DIR="${PKGVAR}/logs"
 LOG_FILE="${LOG_DIR}/manager.log"
 
-# 管理器运行用户：生命周期脚本需要 root 来做准备，管理器本身降权为应用专用用户。
-RUN_USER="${TRIM_USERNAME:-${APP_NAME}}"
-RUN_GROUP="${TRIM_GROUPNAME:-${RUN_USER}}"
-RUN_UID=""
-RUN_GID=""
-
 # 把用户可见的错误同时写入日志与 TRIM_TEMP_LOGFILE（界面会展示）。
 write_error() {
   local msg="$1"
   echo "${msg}" > "${TEMP_LOG}" 2>/dev/null || true
   echo "${msg}" >&2
-}
-
-# 解析应用用户与用户组；优先使用飞牛环境变量提供的用户名/组名。
-resolve_run_user() {
-  if ! id -u "${RUN_USER}" >/dev/null 2>&1; then
-    write_error "缺少应用运行用户 ${RUN_USER}，无法以非 root 身份启动管理器。"
-    return 1
-  fi
-  RUN_UID="$(id -u "${RUN_USER}")"
-  RUN_GID="$(getent group "${RUN_GROUP}" 2>/dev/null | cut -d: -f3)"
-  if [ -z "${RUN_UID}" ] || [ "${RUN_UID}" = "0" ] || [ -z "${RUN_GID}" ] || [ "${RUN_GID}" = "0" ]; then
-    write_error "应用运行用户 ${RUN_USER} 或用户组 ${RUN_GROUP} 无效。"
-    return 1
-  fi
-  return 0
-}
-
-# 准备运行环境（需要 root）：
-#   1) 数据目录交给应用用户读写；
-#   2) 给 easytier-core 与 tierdesk-route 设置最小文件能力（TUN/路由由内核侧完成）；
-#   3) 确认应用用户可以在 APPDEST 中创建统一网关 Socket。
-prepare_runtime() {
-  if [ "$(id -u)" != "0" ]; then
-    write_error "准备运行环境需要 root 权限，请通过飞牛应用中心启动。"
-    return 1
-  fi
-  resolve_run_user || return 1
-
-  mkdir -p "${PKGVAR}/configs" "${LOG_DIR}" "${PKGVAR}/xdg"
-  chown -R "${RUN_UID}:${RUN_GID}" "${PKGVAR}" 2>/dev/null || true
-  chmod 700 "${PKGVAR}/configs" "${LOG_DIR}" "${PKGVAR}/xdg" 2>/dev/null || true
-
-  # 飞牛通常已为应用用户在 APPDEST 上配置 ACL；缺失时补上，保证 Socket 可创建。
-  if command -v setfacl >/dev/null 2>&1; then
-    setfacl -m "u:${RUN_USER}:rwx" "${APPDEST}" 2>/dev/null || true
-    # 程序目录只允许应用用户读取和执行，防止替换带文件能力的二进制。
-    if [ -d "${BIN_DIR}" ]; then
-      setfacl -m "u:${RUN_USER}:r-x" "${BIN_DIR}" 2>/dev/null || true
-    fi
-  fi
-
-  local setcap_bin=""
-  if command -v setcap >/dev/null 2>&1; then
-    setcap_bin="$(command -v setcap)"
-  elif [ -x /usr/sbin/setcap ]; then
-    setcap_bin="/usr/sbin/setcap"
-  fi
-  if [ -z "${setcap_bin}" ]; then
-    write_error "缺少 setcap 命令，无法为内核授予最小网络权限。"
-    return 1
-  fi
-
-  local f
-  for f in "${BIN_DIR}/easytier-core" "${BIN_DIR}/tierdesk-route"; do
-    if [ ! -f "${f}" ]; then
-      write_error "缺少程序文件 ${f}，请重新安装 TierDesk。"
-      return 1
-    fi
-    # 带文件能力的程序只允许 root 和本应用用户组执行，避免被其他本地用户借用网络权限。
-    if command -v setfacl >/dev/null 2>&1; then
-      # 清掉可能继承的 ACL 写权限，再用属主/属组权限控制访问。
-      setfacl -b "${f}" 2>/dev/null || true
-    fi
-    chown "0:${RUN_GID}" "${f}" || {
-      write_error "设置 ${f} 属主失败。"
-      return 1
-    }
-    chmod 0750 "${f}"
-  done
-  # easytier-core：创建 TUN、修改系统路由，以及 faketcp 等需要的原始套接字能力。
-  "${setcap_bin}" 'cap_net_admin,cap_net_raw+ep' "${BIN_DIR}/easytier-core" || {
-    write_error "为 easytier-core 设置文件能力失败，请确认应用目录所在文件系统支持扩展属性。"
-    return 1
-  }
-  # tierdesk-route：仅允许添加/查询路由，供管理器补 WireGuard 门户回程路由。
-  "${setcap_bin}" 'cap_net_admin+ep' "${BIN_DIR}/tierdesk-route" || {
-    write_error "为 tierdesk-route 设置文件能力失败。"
-    return 1
-  }
-  return 0
 }
 
 # 判断管理器是否在运行；顺带清理失效的 PID 文件。
@@ -154,16 +68,11 @@ start_service() {
     write_error "缺少管理器程序 ${MANAGER}，请重新安装 TierDesk。"
     return 1
   fi
-  prepare_runtime || return 1
-  if ! command -v setpriv >/dev/null 2>&1; then
-    write_error "缺少 setpriv 命令，无法以非 root 身份启动管理器。"
-    return 1
-  fi
+  mkdir -p "${PKGVAR}/configs" "${LOG_DIR}" "${PKGVAR}/xdg"
+  chmod 700 "${PKGVAR}/configs" "${LOG_DIR}" "${PKGVAR}/xdg" 2>/dev/null || true
   rm -f "${SOCKET}"
 
-  # 管理器以应用专用用户运行，不再持有 root 权限。
-  nohup setpriv --reuid="${RUN_UID}" --regid="${RUN_GID}" --clear-groups -- \
-    "${MANAGER}" >> "${LOG_FILE}" 2>&1 < /dev/null &
+  nohup "${MANAGER}" >> "${LOG_FILE}" 2>&1 < /dev/null &
   local pid=$!
   echo "${pid}" > "${PID_FILE}"
 
@@ -231,9 +140,6 @@ case "${1:-}" in
   stop)
     stop_service
     ;;
-  prepare)
-    prepare_runtime
-    ;;
   status)
     if is_running; then
       exit 0
@@ -241,7 +147,7 @@ case "${1:-}" in
     exit 3
     ;;
   *)
-    write_error "未知命令：${1:-}（支持 start / stop / prepare / status）"
+    write_error "未知命令：${1:-}（支持 start / stop / status）"
     exit 1
     ;;
 esac

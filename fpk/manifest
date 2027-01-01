@@ -1,8 +1,8 @@
 appname               = tierdesk
-version               = 0.1.46
+version               = 0.1.45
 display_name          = TierDesk
 desc                  = 飞牛 fnOS 上的 EasyTier 组网管理工具，可配置节点、子网代理和端口转发，查看实时流量与连接拓扑，支持 WireGuard 扫码接入。
-changelog             = 0.1.46：最小权限运行：管理器以专用用户 tierdesk 运行，不再使用 root；easytier-core 仅保留 cap_net_admin、cap_net_raw 文件能力，新增仅带 cap_net_admin 的路由助手 tierdesk-route 负责补 WireGuard 回程路由；带能力的程序限制为 root:tierdesk 0750；启动与升级自动设置能力，魔法 DNS 在非 root 模式下给出明确提示。
+changelog             = 0.1.45：新增 x86_64 架构支持：构建脚本可同时产出 ARM 与 x86 两个安装包，各自写入匹配的 platform（arm / x86）并内置对应架构的管理器与 EasyTier 内核；x86 飞牛设备请安装 _x86 包，ARM 设备安装 _arm 包。
 source                = thirdparty
 platform              = arm
 os_min_version        = 1.1.3100

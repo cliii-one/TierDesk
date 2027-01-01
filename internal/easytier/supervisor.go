@@ -37,13 +37,12 @@ const (
 // Supervisor 管理唯一一个 easytier-core 子进程：启动/停止、配置预检、
 // 就绪检测、自动恢复与退出监视。同一时刻只允许一个网络运行。
 type Supervisor struct {
-	store    *Store
-	cli      *CLI
-	coreBin  string
-	routeBin string // 最小权限路由助手（带 cap_net_admin），用于补 WireGuard 门户回程路由
-	dataDir  string
-	logDir   string
-	xdgDir   string
+	store   *Store
+	cli     *CLI
+	coreBin string
+	dataDir string
+	logDir  string
+	xdgDir  string
 
 	// opMu 串行化 Start/Stop/AutoRestore 等生命周期操作。
 	opMu sync.Mutex
@@ -78,13 +77,12 @@ type StateSnapshot struct {
 // NewSupervisor 创建进程管理器；binDir 下应包含 easytier-core 与 easytier-cli。
 func NewSupervisor(dataDir, binDir string, store *Store, cli *CLI) *Supervisor {
 	return &Supervisor{
-		store:    store,
-		cli:      cli,
-		coreBin:  filepath.Join(binDir, "easytier-core"),
-		routeBin: filepath.Join(binDir, "tierdesk-route"),
-		dataDir:  dataDir,
-		logDir:   store.LogsDir(),
-		xdgDir:   store.XDGDataHome(),
+		store:   store,
+		cli:     cli,
+		coreBin: filepath.Join(binDir, "easytier-core"),
+		dataDir: dataDir,
+		logDir:  store.LogsDir(),
+		xdgDir:  store.XDGDataHome(),
 	}
 }
 
@@ -199,12 +197,6 @@ func (s *Supervisor) startLocked(name string, restoring bool) error {
 	form.Name = name
 	form.Normalize()
 	if err := ValidateForm(form, true); err != nil {
-		s.setLastError(err.Error())
-		return err
-	}
-	// 管理器以非 root 身份运行时没有修改系统 DNS 的权限，魔法 DNS 无法工作。
-	if form.Flags.AcceptDNS && os.Geteuid() != 0 {
-		err := errors.New("魔法 DNS（accept_dns）需要 root 权限，当前应用以非 root 身份运行，请关闭该选项后再启动")
 		s.setLastError(err.Error())
 		return err
 	}
@@ -343,7 +335,7 @@ func (s *Supervisor) startLocked(name string, restoring bool) error {
 		s.cancelRoutes = cancel
 		go func() {
 			defer cancel()
-			setupPortalRoutes(ctx, s.cli, rpc, readyNode, form, findTunnelInterface, s.routeBin)
+			setupPortalRoutes(ctx, s.cli, rpc, readyNode, form, findTunnelInterface)
 		}()
 	}
 	s.mu.Unlock()

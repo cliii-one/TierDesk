@@ -5,14 +5,6 @@ GitHub Release 说明会自动读取本文件中对应版本的章节。
 
 > 说明：当前仓库从 `0.1.45` 开始建立，`0.1.8`～`0.1.45` 的记录整理自项目设计/开发文档；更早版本的记录未保留。
 
-## 0.1.46 最小权限运行
-
-- 生命周期脚本仍以 root 运行，但只负责创建目录、设置属主与文件能力；Web 管理器 `tierdesk-manager` 改为以飞牛创建的专用用户 `tierdesk` 运行（通过 `setpriv` 降权），不再持有 root 权限。
-- `easytier-core` 通过 `setcap` 仅保留 `cap_net_admin,cap_net_raw` 文件能力，用于创建 TUN、子网代理和原始套接字；新增最小权限路由助手 `tierdesk-route`（仅 `cap_net_admin`，只接受固定格式的路由查询/添加操作），替代管理器直接执行 `ip route add`。
-- 带文件能力的二进制权限收紧为 `root:tierdesk 0750` 并清理扩展 ACL，避免其他本地用户借用网络权限；`bin/` 目录收回应用用户的写权限。
-- 应用启动与升级时自动重新设置目录属主和文件能力；魔法 DNS（`accept_dns`）需要修改系统 DNS，最小权限模式下不可用，启动时直接提示。
-- 内核启动失败且原因为权限不足时，错误信息会提示检查 `cap_net_admin`、`cap_net_raw` 文件能力。
-
 ## 0.1.45 双架构打包支持
 
 - 无界面变更。构建脚本重构为按架构循环：默认同时产出 `dist/tierdesk_<ver>_arm.fpk`（`platform=arm`，arm64/ARM aarch64 二进制）与 `dist/tierdesk_<ver>_x86.fpk`（`platform=x86`，amd64/x86-64 二进制）。

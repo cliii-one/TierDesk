@@ -46,7 +46,6 @@ TierDesk/
 ├── internal/api/                  # HTTP 接口、鉴权、运行状态、配置、门户、日志
 ├── web/                           # 内嵌前端（原生 JS/CSS，无构建链）
 ├── tools/genicon/                 # 生成应用图标
-├── tools/routehelper/             # 最小权限路由助手（tierdesk-route）
 ├── design-system/MASTER.md        # UI 设计记录
 ├── fpk/                           # fnOS 应用包源码（manifest、cmd、config、wizard、ui）
 ├── scripts/build.sh               # 双架构构建与打包
@@ -121,7 +120,7 @@ appcenter-cli install-fpk /path/to/tierdesk_<version>_<arm|x86>.fpk
 
 安装后桌面会出现 TierDesk 图标，点击打开即可。
 
-生命周期脚本以 root 运行，负责准备目录属主和文件能力；Web 管理器以飞牛创建的专用用户（默认 `tierdesk`）运行。只有 `easytier-core` 保留创建 TUN 与原始套接字所需的 `cap_net_admin,cap_net_raw`，路由助手 `tierdesk-route` 只保留 `cap_net_admin`，用于添加 WireGuard 门户回程路由。应用不会修改系统默认网关。
+应用以 `run-as: root` 运行，因为创建 TUN 虚拟网卡和路由需要 root 权限；不会修改系统默认网关，也不适合上架应用商店。
 
 如果之前装过旧包 `easytier-fnos`，由于包名不同，数据目录也是分开的，不能直接覆盖升级。先在旧应用里备份高级 TOML，停掉旧应用，再在 TierDesk 的「配置 → 从 TOML 导入」里逐个导入。
 
@@ -193,8 +192,6 @@ go vet ./...
 ## 注意事项
 
 - 同一时间只运行一个网络配置。
-- 管理器以普通应用用户运行，不持有 root 权限；创建 TUN 与路由所需的权限由 `setcap` 写入 `easytier-core` 和 `tierdesk-route` 两个可执行文件，应用启动和升级时会自动重新设置。需要文件系统支持安全扩展属性（xattr）且提供 `setcap` 命令。
-- 魔法 DNS（`accept_dns`）需要修改系统 DNS 配置，最小权限模式下不可用；启动时会直接提示，不会静默失败。
 - 应用监听的是网关 Unix Socket，Socket 权限是 `0666`，身份校验依赖飞牛统一网关注入的请求头；本机其他用户如果直接连接 Socket，可以伪造身份头，这与飞牛其他统一网关应用是相同的信任边界。
 - 不支持系统服务安装、退出节点或默认路由改写、内核在线升级、多网络同时运行，也没有 Windows/macOS/Android 客户端。
 - 启动失败时先看错误提示和日志：端口被占用可以在配置的监听地址里点「使用空闲端口」；WireGuard 客户端一直离线，重点检查手机隧道开关、Endpoint 地址和 UDP 门户端口是否放行。

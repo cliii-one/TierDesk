@@ -230,13 +230,6 @@ func formatStartFailure(prefix, detail string) string {
 		}
 		return "监听地址被占用，请修改配置中的“监听地址”后重试"
 	}
-	d := strings.ToLower(detail)
-	if strings.Contains(d, "operation not permitted") || strings.Contains(d, "permission denied") || strings.Contains(d, "tun device error") {
-		if detail != "" {
-			return prefix + "：缺少创建 TUN 设备或修改路由的权限（请确认 easytier-core 已设置 cap_net_admin、cap_net_raw 文件能力）。内核输出：" + detail
-		}
-		return prefix + "：缺少创建 TUN 设备或修改路由的权限"
-	}
 	if detail != "" {
 		return prefix + "：" + detail
 	}
