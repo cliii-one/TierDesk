@@ -5,6 +5,12 @@ GitHub Release 说明会自动读取本文件中对应版本的章节。
 
 > 说明：当前仓库从 `0.1.45` 开始建立，`0.1.8`～`0.1.45` 的记录整理自项目设计/开发文档；更早版本的记录未保留。
 
+## 0.1.47 NAT 类型展示对齐官方文档
+
+- 界面显示 EasyTier 官方文档中的常用别名：`OpenInternet` → 公网直连、`NoPat` → Basic NAT、`FullCone` → NAT1、`Restricted` → NAT2、`PortRestricted` → NAT3、`Symmetric` → NAT4、`SymmetricEasyInc/Dec` → NAT4E、`SymUdpFirewall` → 对称型防火墙。
+- 鼠标悬停概览页「NAT 类型」数值或对端表格「NAT」单元格时，通过浏览器原生提示显示官方名称（开放型互联网、基础 NAT、完全圆锥型 NAT、受限圆锥型 NAT、端口受限圆锥型 NAT、对称型 NAT、对称型递增/递减 NAT 等）。
+- 补全 `SymmetricEasyInc` / `SymmetricEasyDec`（枚举值 8、9）与 `Blocked`（阻止型）；同时兼容 `SymmetricFirewall` 与 `SymUdpFirewall` 两种枚举命名。
+
 ## 0.1.46 界面与文档整理
 
 - 移除 WireGuard 客户端配置弹窗中的四步接入提示，保留 Endpoint 提示与配置二维码。

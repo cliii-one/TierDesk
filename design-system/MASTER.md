@@ -263,3 +263,7 @@ H1 22px/600（移动 20px）、H2 16px/600、正文 14px/1.6、辅助 12px；KPI
 ## 0.1.46 界面与文档整理
 - 移除 WireGuard 客户端配置弹窗的四步接入提示及对应 `.wg-steps` / `.wg-step-num` 样式，保留 Endpoint 提示与二维码。
 - README 重写为常规开发文档结构并精简文案；项目说明去掉架构与 Docker 宣传语；构建日志与工作流步骤中文化。
+
+## 0.1.47 NAT 类型别名与官方名称提示
+- 概览「NAT 类型」卡片与对端表格「NAT」列显示官方文档常用别名（公网直连、Basic NAT、NAT1/NAT2/NAT3/NAT4、NAT4E、对称型防火墙、阻止型）。
+- 鼠标悬停时以原生 `title` 提示显示官方名称；补全枚举值 8、9（NAT4E）并兼容 `SymmetricFirewall` / `SymUdpFirewall`。
