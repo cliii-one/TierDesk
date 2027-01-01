@@ -8,11 +8,23 @@ cd "$BASE"
 
 DATA_DIR="${1:-$BASE/.dev-data}"
 ADDR="${DEV_ADDR:-127.0.0.1:18080}"
-MANAGER="$BASE/build/tierdesk-manager"
-BIN_DIR="${BIN_DIR:-$BASE/build/core}"
+
+# 按本机架构选择构建产物目录（scripts/build.sh 输出在 build/arm 或 build/amd64）
+if [ -z "${DEV_ARCH:-}" ]; then
+  case "$(uname -m)" in
+    aarch64|arm64) DEV_ARCH="arm" ;;
+    x86_64|amd64) DEV_ARCH="amd64" ;;
+    *)
+      echo "无法识别本机架构 $(uname -m)，请通过 DEV_ARCH=arm 或 DEV_ARCH=amd64 指定" >&2
+      exit 1
+      ;;
+  esac
+fi
+MANAGER="${MANAGER:-$BASE/build/$DEV_ARCH/tierdesk-manager}"
+BIN_DIR="${BIN_DIR:-$BASE/build/$DEV_ARCH/core}"
 
 if [ ! -x "$MANAGER" ]; then
-  echo "未找到 $MANAGER，请先执行 bash scripts/build.sh（或单独编译 build/tierdesk-manager）" >&2
+  echo "未找到 $MANAGER，请先执行 bash scripts/build.sh --arch $DEV_ARCH" >&2
   exit 1
 fi
 mkdir -p "$BASE/.tmp" "$DATA_DIR"
