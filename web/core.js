@@ -350,6 +350,50 @@
     return modalApi;
   }
 
+  /**
+   * 解析 NAT 类型，返回界面显示用的常用别名与鼠标悬停提示用的官方名称。
+   * 对应关系来自 EasyTier 官方文档「关于 P2P → 类型对照速查」：
+   *   OpenInternet→公网直连、NoPat→Basic NAT、FullCone→NAT1、Restricted→NAT2、
+   *   PortRestricted→NAT3、Symmetric→NAT4、SymmetricEasyInc/Dec→NAT4E。
+   * 同时兼容内核英文枚举名与数字枚举（v2.7.2：0-9）。
+   */
+  function natInfo(value) {
+    if (value === null || value === undefined) return { label: '—', official: '' };
+    var raw = String(value).trim();
+    if (raw === '' || raw === '-' || raw === 'null') return { label: '—', official: '' };
+    var table = {
+      unknown: ['未知', '未知'],
+      openinternet: ['公网直连', '开放型互联网'],
+      nopat: ['Basic NAT', '基础 NAT'],
+      fullcone: ['NAT1', '完全圆锥型 NAT'],
+      restricted: ['NAT2', '受限圆锥型 NAT'],
+      portrestricted: ['NAT3', '端口受限圆锥型 NAT'],
+      symmetric: ['NAT4', '对称型 NAT'],
+      // 官方文档称 SymmetricFirewall，v2.7.2 proto 枚举名为 SymUdpFirewall，两者兼容。
+      symudpfirewall: ['对称型防火墙', '对称型防火墙'],
+      symmetricfirewall: ['对称型防火墙', '对称型防火墙'],
+      symmetriceasyinc: ['NAT4E', '对称型递增/递减 NAT'],
+      symmetriceasydec: ['NAT4E', '对称型递增/递减 NAT'],
+      blocked: ['阻止型', '阻止型'],
+      '0': ['未知', '未知'],
+      '1': ['公网直连', '开放型互联网'],
+      '2': ['Basic NAT', '基础 NAT'],
+      '3': ['NAT1', '完全圆锥型 NAT'],
+      '4': ['NAT2', '受限圆锥型 NAT'],
+      '5': ['NAT3', '端口受限圆锥型 NAT'],
+      '6': ['NAT4', '对称型 NAT'],
+      '7': ['对称型防火墙', '对称型防火墙'],
+      '8': ['NAT4E', '对称型递增/递减 NAT'],
+      '9': ['NAT4E', '对称型递增/递减 NAT']
+    };
+    var key = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (Object.prototype.hasOwnProperty.call(table, key)) {
+      return { label: table[key][0], official: table[key][1] };
+    }
+    if (/[\u4e00-\u9fff]/.test(raw)) return { label: raw, official: raw };
+    return { label: '未知', official: '未知' };
+  }
+
   /* ---------- 格式化工具 ---------- */
   var fmt = {
     fmtBytes: function (input) {
@@ -436,46 +480,13 @@
     serverId: function (hostname) {
       return String(hostname === null || hostname === undefined ? '' : hostname).replace(/^PublicServer_/i, '');
     },
-    /**
-     * NAT 类型中文化：名称与 EasyTier 官方文档「关于 P2P → 类型对照速查」对齐，
-     * 按“忽略大小写与分隔符”的方式匹配，兼容内核不同序列化写法与数字枚举
-     * （v2.7.2 NatType：0 Unknown、1 OpenInternet、2 NoPAT、3 FullCone、4 Restricted、
-     * 5 PortRestricted、6 Symmetric、7 SymUdpFirewall、8 SymmetricEasyInc、9 SymmetricEasyDec）。
-     * 无法识别的英文值统一回退为“未知”，避免界面残留英文枚举。
-     */
+    /** NAT 类型显示文本：常用别名（如 公网直连、NAT1、NAT4E）。 */
     natType: function (value) {
-      if (value === null || value === undefined) return '—';
-      var raw = String(value).trim();
-      if (raw === '' || raw === '-' || raw === 'null') return '—';
-      var map = {
-        unknown: '未知',
-        openinternet: '开放型互联网',
-        nopat: '基础 NAT',
-        fullcone: '完全圆锥型 NAT',
-        restricted: '受限圆锥型 NAT',
-        portrestricted: '端口受限圆锥型 NAT',
-        symmetric: '对称型 NAT',
-        // 官方文档称 SymmetricFirewall，v2.7.2 proto 枚举名为 SymUdpFirewall，两者都兼容。
-        symudpfirewall: '对称型防火墙',
-        symmetricfirewall: '对称型防火墙',
-        symmetriceasyinc: '对称型递增/递减 NAT',
-        symmetriceasydec: '对称型递增/递减 NAT',
-        blocked: '阻止型',
-        '0': '未知',
-        '1': '开放型互联网',
-        '2': '基础 NAT',
-        '3': '完全圆锥型 NAT',
-        '4': '受限圆锥型 NAT',
-        '5': '端口受限圆锥型 NAT',
-        '6': '对称型 NAT',
-        '7': '对称型防火墙',
-        '8': '对称型递增/递减 NAT',
-        '9': '对称型递增/递减 NAT'
-      };
-      var key = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (Object.prototype.hasOwnProperty.call(map, key)) return map[key];
-      if (/[\u4e00-\u9fff]/.test(raw)) return raw;
-      return '未知';
+      return natInfo(value).label;
+    },
+    /** NAT 类型官方名称，供鼠标悬停时显示。 */
+    natOfficial: function (value) {
+      return natInfo(value).official;
     },
     splitLines: function (text) {
       return String(text || '')

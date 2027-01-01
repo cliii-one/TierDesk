@@ -282,7 +282,7 @@
     return id ? '公共共享节点（' + id + '）' : '公共共享节点';
   }
 
-  function kpi(ic, label, value, mono) {
+  function kpi(ic, label, value, mono, title) {
     return (
       '<div class="card kpi"><div class="kpi-label">' +
       icon(ic) +
@@ -290,7 +290,9 @@
       esc(label) +
       '</span></div><div class="kpi-value' +
       (mono ? ' kpi-value--mono' : '') +
-      '">' +
+      '"' +
+      (title ? ' title="' + esc(title) + '"' : '') +
+      '>' +
       esc(value) +
       '</div></div>'
     );
@@ -336,7 +338,11 @@
       '<td class="num">' + esc(fmt.fmtBytes(peer.tx_bytes)) + '</td>' +
       '<td class="num">' + esc(fmt.fmtBytes(peer.rx_bytes)) + '</td>' +
       '<td>' + esc(peer.tunnel_proto || '—') + '</td>' +
-      '<td>' + esc(fmt.natType(peer.nat_type)) + '</td>' +
+      '<td' +
+      (fmt.natOfficial(peer.nat_type) ? ' title="' + esc('官方名称：' + fmt.natOfficial(peer.nat_type)) + '"' : '') +
+      '>' +
+      esc(fmt.natType(peer.nat_type)) +
+      '</td>' +
       '</tr>'
     );
   }
@@ -741,7 +747,9 @@
     // 开启 DHCP 但内核尚未分配到地址时，明确显示“自动分配中”，不再只显示一个破折号
     var ipv4 = node.ipv4_addr || (node._dhcp ? '自动分配中' : '—');
     var networkName = node._network_name || node.network_name || '—';
-    var nat = fmt.natType(node.stun_info && (node.stun_info._udp_nat_type || node.stun_info.udp_nat_type));
+    var natRaw = node.stun_info && (node.stun_info._udp_nat_type || node.stun_info.udp_nat_type);
+    var nat = fmt.natType(natRaw);
+    var natOfficial = fmt.natOfficial(natRaw);
     var uptime = st.startedAt ? fmt.fmtDuration(st.startedAt) : '—';
     var alerts = [];
     if (st.stale) {
@@ -809,7 +817,7 @@
       kpi('server', '主机名', hostname) +
       kpi('wifi', '虚拟 IP', ipv4, true) +
       kpi('link', '网络名称', networkName) +
-      kpi('globe', 'NAT 类型', nat) +
+      kpi('globe', 'NAT 类型', nat, false, natOfficial ? '官方名称：' + natOfficial : '') +
       '</div>' +
       trafficPanel() +
       '<section class="card span-12 topology-card">' +
