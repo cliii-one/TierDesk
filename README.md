@@ -1,8 +1,8 @@
 # TierDesk
 
-TierDesk 是给飞牛 fnOS 用的 EasyTier 组网管理应用，以原生 `.fpk` 安装，不依赖 Docker。后端是一个 Go 程序，前端静态文件内嵌在二进制里，随包携带官方 `easytier-core` / `easytier-cli` v2.7.2。
+TierDesk 是飞牛 fnOS 上的 EasyTier 组网管理工具。在浏览器里填写网络名称、密钥、对端节点和子网代理即可组网，启动后可以查看实时流量、连接拓扑和对端状态，也可以用 WireGuard 让手机扫码接入。
 
-支持 ARM64 和 x86_64，两个架构分别打包：ARM 设备安装 `_arm.fpk`，x86 设备安装 `_x86.fpk`。
+应用以原生 `.fpk` 安装，不依赖 Docker。后端是单个 Go 程序，前端文件内嵌其中，随包携带官方 `easytier-core` / `easytier-cli` v2.7.2。支持 ARM64 和 x86_64，分别提供 `_arm.fpk` 和 `_x86.fpk`。
 
 ## 功能
 
