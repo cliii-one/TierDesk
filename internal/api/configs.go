@@ -305,6 +305,9 @@ func (p configPayload) buildFormToml(name string, preview bool) (string, error) 
 	if err := easytier.EnsureWGPrivateKey(&form); err != nil {
 		return "", err
 	}
+	if err := easytier.EnsureSecurePrivateKey(&form); err != nil {
+		return "", err
+	}
 	if !preview {
 		if err := easytier.ValidateForm(form, false); err != nil {
 			return "", err

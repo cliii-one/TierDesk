@@ -131,7 +131,7 @@ func ValidateWG(f FormConfig, forStart bool) error {
 	}
 
 	if wg.Enabled {
-		if strings.TrimSpace(f.NetworkSecret) == "" {
+		if strings.TrimSpace(f.NetworkSecret) == "" && strings.TrimSpace(f.CredentialSecret) == "" {
 			return fmt.Errorf("启用 WireGuard 接入前，必须填写网络密钥（network_secret）")
 		}
 		if strings.TrimSpace(wg.Listen) == "" {
