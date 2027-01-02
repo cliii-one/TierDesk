@@ -551,6 +551,7 @@ func (s *Supervisor) checkConfig(cfgPath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), checkConfigTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, s.coreBin, "--check-config", "-c", cfgPath)
+	configureChildProcess(cmd)
 	cmd.Dir = s.dataDir
 	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+s.xdgDir)
 	var out bytes.Buffer

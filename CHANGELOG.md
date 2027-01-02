@@ -5,6 +5,12 @@ GitHub Release 说明会自动读取本文件中对应版本的章节。
 
 > 说明：当前仓库从 `0.1.45` 开始建立，`0.1.8`～`0.1.45` 的记录整理自项目设计/开发文档；更早版本的记录未保留。
 
+## 0.2.3 修复 Windows 版屏幕闪烁
+
+- 根因：Windows 版以 GUI 子系统运行，但状态轮询会频繁调用控制台程序 `easytier-cli.exe`（每秒多次），启动内核时的 `easytier-core.exe`、`--check-config` 预检、`--version` 查询以及 `route`/`taskkill` 命令也会启动控制台进程；未设置 `CREATE_NO_WINDOW` 时每次调用都会短暂弹出控制台窗口，表现为屏幕一闪一闪。
+- 修复：Windows 下所有子进程（`easytier-cli`、`easytier-core` 启动/预检/版本查询、`taskkill`、`route`）统一设置 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP`，并保留 `HideWindow`，不再创建任何控制台窗口。
+- 补充 `easytier-cli` 轮询、`CoreVersion` 与 `--check-config` 三处遗漏的子进程配置（此前只有内核启动、`taskkill` 与 `route` 设置了隐藏窗口）。
+
 ## 0.2.2 修复 Windows 版启动与单实例问题
 
 - 修复再次启动时打开浏览器的问题：当 TierDesk 已在运行（如安装向导最后一页已启动），再点桌面图标会查找并把已有原生窗口恢复到前台，不再打开浏览器；仅当没有可用窗口时才回退浏览器。

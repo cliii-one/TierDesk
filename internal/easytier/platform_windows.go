@@ -12,8 +12,13 @@ import (
 	"syscall"
 )
 
-// Windows 进程创建标志：创建独立进程组。
-const createNewProcessGroup = 0x00000200
+// Windows 进程创建标志：
+//   - createNewProcessGroup：创建独立进程组，便于整组结束；
+//   - createNoWindow：不创建控制台窗口（GUI 程序启动 console 子进程时避免黑框一闪一闪）。
+const (
+	createNewProcessGroup = 0x00000200
+	createNoWindow        = 0x08000000
+)
 
 // executableName 返回 Windows 下的可执行文件名（自动补 .exe）。
 func executableName(name string) string {
@@ -23,10 +28,10 @@ func executableName(name string) string {
 	return name + ".exe"
 }
 
-// configureChildProcess 隐藏内核子进程的控制台窗口，并放入独立进程组。
+// configureChildProcess 让子进程不创建控制台窗口（避免屏幕闪烁），并放入独立进程组。
 func configureChildProcess(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: createNewProcessGroup,
+		CreationFlags: createNoWindow | createNewProcessGroup,
 		HideWindow:    true,
 	}
 }

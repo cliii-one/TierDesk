@@ -44,6 +44,8 @@ func (c *CLI) run(ctx context.Context, rpcPortal string, args ...string) ([]byte
 	defer cancel()
 	full := append([]string{"-p", rpcPortal, "--output", "json"}, args...)
 	cmd := exec.CommandContext(ctx, c.bin, full...)
+	// Windows 下不创建控制台窗口：状态轮询会频繁调用 easytier-cli，否则黑框会反复闪现。
+	configureChildProcess(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -238,7 +240,9 @@ func CoreVersion(coreBin string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, coreBin, "--version").Output()
+	cmd := exec.CommandContext(ctx, coreBin, "--version")
+	configureChildProcess(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
