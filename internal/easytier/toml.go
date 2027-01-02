@@ -2,9 +2,8 @@ package easytier
 
 import (
 	"fmt"
-	"math"
-	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -36,6 +35,58 @@ func ValidateTomlDocument(content string) error {
 			return fmt.Errorf("旧版 WireGuard 门户格式（client_cidr）已不被 v2.7 内核支持，请改用 [vpn_portal_config] 的 clients 列表")
 		}
 	}
+	// socks5_proxy 在 TOML 中必须是 URL（内核按 url::Url 解析，纯端口如 "1080" 会被拒绝）。
+	if raw, ok := m["socks5_proxy"]; ok && raw != nil {
+		s := strings.TrimSpace(asString(raw))
+		if s != "" && !strings.Contains(s, "://") {
+			return fmt.Errorf("socks5_proxy 需写成 URL（如 socks5://0.0.0.0:1080），TOML 中不接受纯端口")
+		}
+	}
+	if err := validateTomlDerpRules(m); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateTomlDerpRules 对高级 TOML 原文检查 DERP 中继的内核硬性要求：
+// 安全模式不能显式关闭、不支持凭证模式、网络名称 3-64 字符、网络密钥至少 16 字节。
+// 空草稿（网络名称与密钥都未填）放行，由启动校验兜底。
+func validateTomlDerpRules(m map[string]any) error {
+	hasDerp := false
+	for _, p := range parsePeers(m["peer"]) {
+		if scheme, _, ok := splitScheme(strings.TrimSpace(p)); ok && scheme == "derp" {
+			hasDerp = true
+			break
+		}
+	}
+	if !hasDerp {
+		return nil
+	}
+	sec := asMap(m["secure_mode"])
+	enabled := false
+	if sec != nil {
+		enabled = asBool(sec["enabled"], false)
+		if !enabled {
+			return fmt.Errorf("使用 DERP 中继时需要启用安全模式（[secure_mode] enabled = true）")
+		}
+	}
+	ni := asMap(m["network_identity"])
+	name := strings.TrimSpace(asString(ni["network_name"]))
+	secret := strings.TrimSpace(asString(ni["network_secret"]))
+	if name == "" && secret == "" {
+		return nil
+	}
+	if secret == "" && sec != nil && enabled && asString(sec["local_private_key"]) != "" {
+		return fmt.Errorf("DERP 中继不支持临时凭证接入，请改用网络密钥")
+	}
+	if name != "" {
+		if n := utf8.RuneCountInString(name); n < 3 || n > 64 {
+			return fmt.Errorf("使用 DERP 中继时，网络名称需为 3-64 个字符")
+		}
+	}
+	if secret != "" && len(secret) < 16 {
+		return fmt.Errorf("使用 DERP 中继时，网络密钥至少需要 16 个字节（UTF-8）")
+	}
 	return nil
 }
 
@@ -50,8 +101,6 @@ func FormFromToml(name, content string) (FormConfig, error) {
 	f := DefaultFormConfig("")
 	f.Name = name
 	f.Hostname = asString(m["hostname"])
-	f.InstanceName = asString(m["instance_name"])
-	f.Netns = asString(m["netns"])
 
 	ni := asMap(m["network_identity"])
 	if ni != nil {
@@ -62,35 +111,22 @@ func FormFromToml(name, content string) (FormConfig, error) {
 	f.IPv4 = asString(m["ipv4"])
 	f.IPv6 = asString(m["ipv6"])
 	f.DHCPv6, f.DHCPv6CIDR = parseDHCPConfig(m["dhcpv6"])
-	f.IPv6PublicAddrProvider = asBool(m["ipv6_public_addr_provider"], false)
-	f.IPv6PublicAddrAuto = asBool(m["ipv6_public_addr_auto"], false)
-	f.IPv6PublicAddrPrefix = asString(m["ipv6_public_addr_prefix"])
 	f.Peers = parsePeers(m["peer"])
 	f.Listeners = asStringList(m["listeners"])
-	f.MappedListeners = asStringList(m["mapped_listeners"])
 	f.ProxyNetworks = parseProxyNetworks(m["proxy_network"])
-	f.ExitNodes = asStringList(m["exit_nodes"])
-	f.Routes = asStringList(m["routes"])
-	f.Socks5Proxy = normalizeSocks5Proxy(asString(m["socks5_proxy"]))
 	f.PortForwards = parsePortForwards(m["port_forward"])
-	f.TCPWhitelist = asStringList(m["tcp_whitelist"])
-	f.UDPWhitelist = asStringList(m["udp_whitelist"])
-	f.StunServers = asStringList(m["stun_servers"])
-	f.TCPStunServers = asStringList(m["tcp_stun_servers"])
-	f.StunServersV6 = asStringList(m["stun_servers_v6"])
 
 	f.Flags = parseFlagsForm(asMap(m["flags"]))
 
-	// [secure_mode]：网络密钥为空且已启用私钥时视为凭证接入（与官方 GUI 的 credential_secret 一致）。
+	// [secure_mode] 不在表单展示，TOML 内容由 existing 原样保留；
+	// 这里只识别“凭证接入”（无网络密钥且启用私钥）与显式关闭安全模式，设置只读标记供启动/表单校验使用。
 	if sec := asMap(m["secure_mode"]); sec != nil {
 		enabled := asBool(sec["enabled"], false)
-		priv := asString(sec["local_private_key"])
-		pub := asString(sec["local_public_key"])
-		if f.NetworkSecret == "" && enabled && priv != "" {
-			f.CredentialSecret = priv
-			f.Secure = SecureForm{Enabled: true, LocalPublicKey: pub}
-		} else {
-			f.Secure = SecureForm{Enabled: enabled, LocalPrivateKey: priv, LocalPublicKey: pub}
+		if enabled && asString(sec["local_private_key"]) != "" && f.NetworkSecret == "" {
+			f.CredentialMode = true
+		}
+		if !enabled {
+			f.SecureModeDisabled = true
 		}
 	}
 
@@ -140,16 +176,22 @@ func BuildFormToml(name string, form FormConfig, existing map[string]any) (strin
 	for k, v := range existing {
 		data[k] = v
 	}
+	// socks5_proxy 不在表单展示；若高级 TOML 按官方命令行文档写成纯端口（如 "1080"），
+	// 表单保存时规范成 URL，避免内核解析失败。
+	if raw, ok := data["socks5_proxy"].(string); ok {
+		if s := strings.TrimSpace(raw); s != "" && isDigits(s) {
+			data["socks5_proxy"] = "socks5://0.0.0.0:" + s
+		}
+	}
 
 	// 网络身份：network_name 为空时不写空表（内核会拒绝缺字段的 [network_identity]）。
-	// 凭证接入时 network_secret 不写出（内核按 secure_mode 凭证模式处理）。
 	if form.NetworkName != "" {
 		ni := map[string]any{}
 		for k, v := range asMap(existing["network_identity"]) {
 			ni[k] = v
 		}
 		ni["network_name"] = form.NetworkName
-		if form.CredentialSecret == "" && form.NetworkSecret != "" {
+		if form.NetworkSecret != "" {
 			ni["network_secret"] = form.NetworkSecret
 		} else {
 			delete(ni, "network_secret")
@@ -165,36 +207,19 @@ func BuildFormToml(name string, form FormConfig, existing map[string]any) (strin
 		delete(data, "hostname")
 	}
 
-	if form.InstanceName != "" {
-		data["instance_name"] = form.InstanceName
-	} else {
-		delete(data, "instance_name")
-	}
-	if form.Netns != "" {
-		data["netns"] = form.Netns
-	} else {
-		delete(data, "netns")
-	}
-
 	writeDHCPConfig(data, "dhcp", form.DHCP, form.DHCPCIDR, true)
 	if !form.DHCP && form.IPv4 != "" {
 		data["ipv4"] = form.IPv4
 	} else {
 		delete(data, "ipv4")
 	}
-	if form.IPv6 != "" {
+	// 自动分配 IPv6（DHCPv6）开启时由内核自动分配地址，不写入手动指定的 ipv6（与 IPv4 的 DHCP 逻辑一致）。
+	if !form.DHCPv6 && form.IPv6 != "" {
 		data["ipv6"] = form.IPv6
 	} else {
 		delete(data, "ipv6")
 	}
 	writeDHCPConfig(data, "dhcpv6", form.DHCPv6, form.DHCPv6CIDR, false)
-	writeOptionalBool(data, "ipv6_public_addr_provider", form.IPv6PublicAddrProvider)
-	writeOptionalBool(data, "ipv6_public_addr_auto", form.IPv6PublicAddrAuto)
-	if form.IPv6PublicAddrPrefix != "" {
-		data["ipv6_public_addr_prefix"] = form.IPv6PublicAddrPrefix
-	} else {
-		delete(data, "ipv6_public_addr_prefix")
-	}
 
 	// 对端节点：[[peer]] uri = "..."，并保留同 URI 的额外字段（如 peer_public_key）。
 	if len(form.Peers) > 0 {
@@ -223,7 +248,6 @@ func BuildFormToml(name string, form FormConfig, existing map[string]any) (strin
 	} else {
 		delete(data, "listeners")
 	}
-	writeStringList(data, "mapped_listeners", form.MappedListeners)
 
 	// 子网代理：[[proxy_network]] cidr / mapped_cidr，并保留同 CIDR 的额外字段（如 allow）。
 	if len(form.ProxyNetworks) > 0 {
@@ -248,13 +272,6 @@ func BuildFormToml(name string, form FormConfig, existing map[string]any) (strin
 		data["proxy_network"] = proxies
 	} else {
 		delete(data, "proxy_network")
-	}
-	writeStringList(data, "exit_nodes", form.ExitNodes)
-	writeStringList(data, "routes", form.Routes)
-	if form.Socks5Proxy != "" {
-		data["socks5_proxy"] = form.Socks5Proxy
-	} else {
-		delete(data, "socks5_proxy")
 	}
 
 	// flags：保留已有的未知 flag（如 p2p_only、data_compress_algo），再写入表单开关。
@@ -293,14 +310,6 @@ func BuildFormToml(name string, form FormConfig, existing map[string]any) (strin
 	}
 	applyFlagsToMap(flags, form.Flags)
 	data["flags"] = flags
-
-	writeStringList(data, "tcp_whitelist", form.TCPWhitelist)
-	writeStringList(data, "udp_whitelist", form.UDPWhitelist)
-	writeStringList(data, "stun_servers", form.StunServers)
-	writeStringList(data, "tcp_stun_servers", form.TCPStunServers)
-	writeStringList(data, "stun_servers_v6", form.StunServersV6)
-
-	applySecureToMap(data, existing, form)
 
 	// WireGuard 门户（v2.7 新结构）。
 	if err := applyWGToMap(data, existing, form.WG); err != nil {
@@ -426,108 +435,33 @@ func writeDHCPConfig(data map[string]any, key string, enabled bool, cidr string,
 	}
 }
 
-func writeOptionalBool(data map[string]any, key string, val bool) {
-	if val {
-		data[key] = true
-	} else {
-		delete(data, key)
-	}
-}
-
-func writeStringList(data map[string]any, key string, list []string) {
-	if len(list) == 0 {
-		delete(data, key)
-		return
-	}
-	out := make([]string, len(list))
-	copy(out, list)
-	data[key] = out
-}
-
-// asStringDefault 读取字符串值：键不存在或类型不是字符串时返回默认值，显式空串保留空串。
-func asStringDefault(v any, def string) string {
-	if v == nil {
-		return def
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return def
-}
-
-// asDecimalString 把 TOML 中的整数（int64/uint64/float64）或字符串转成表单使用的十进制字符串。
-func asDecimalString(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return ""
-	case string:
-		return strings.TrimSpace(x)
-	case int64:
-		return strconv.FormatInt(x, 10)
-	case int:
-		return strconv.Itoa(x)
-	case uint64:
-		return strconv.FormatUint(x, 10)
-	case float64:
-		if x == math.Trunc(x) {
-			return strconv.FormatFloat(x, 'f', 0, 64)
-		}
-		return ""
-	default:
-		return ""
-	}
-}
-
-// parseFlagsForm 把 TOML [flags] 解析为表单模型；缺失项按内核默认值补齐。
+// parseFlagsForm 把 TOML [flags] 解析为表单模型；缺失项按表单默认值补齐
+// （正向优化开关默认启用，限制/禁用类开关默认关闭，与 DefaultFormConfig 保持一致）。
 func parseFlagsForm(fl map[string]any) FlagsForm {
 	if fl == nil {
 		fl = map[string]any{}
 	}
 	return FlagsForm{
-		LatencyFirst:                  asBool(fl["latency_first"], false),
-		MultiThread:                   asBool(fl["multi_thread"], false),
-		PrivateMode:                   asBool(fl["private_mode"], false),
-		EnableEncryption:              asBool(fl["enable_encryption"], true),
-		NoTun:                         asBool(fl["no_tun"], false),
-		AcceptDNS:                     asBool(fl["accept_dns"], false),
-		EnableIPv6:                    asBool(fl["enable_ipv6"], true),
-		BindDevice:                    asBool(fl["bind_device"], true),
-		UseSmoltcp:                    asBool(fl["use_smoltcp"], false),
-		DisableP2P:                    asBool(fl["disable_p2p"], false),
-		P2POnly:                       asBool(fl["p2p_only"], false),
-		LazyP2P:                       asBool(fl["lazy_p2p"], false),
-		NeedP2P:                       asBool(fl["need_p2p"], false),
-		DisableUPNP:                   asBool(fl["disable_upnp"], false),
-		DisableTCPHolePunching:        asBool(fl["disable_tcp_hole_punching"], false),
-		DisableUDPHolePunching:        asBool(fl["disable_udp_hole_punching"], false),
-		DisableSymHolePunching:        asBool(fl["disable_sym_hole_punching"], false),
-		EnableUDPBroadcastRelay:       asBool(fl["enable_udp_broadcast_relay"], false),
-		EnableExitNode:                asBool(fl["enable_exit_node"], false),
-		DisableRelayData:              asBool(fl["disable_relay_data"], false),
-		RelayAllPeerRPC:               asBool(fl["relay_all_peer_rpc"], false),
-		PreferPeerRelay:               asBool(fl["prefer_peer_relay"], false),
-		EnableRelayForeignNetworkKCP:  asBool(fl["enable_relay_foreign_network_kcp"], false),
-		EnableRelayForeignNetworkQUIC: asBool(fl["enable_relay_foreign_network_quic"], false),
-		ProxyForwardBySystem:          asBool(fl["proxy_forward_by_system"], false),
-		EnableKCPProxy:                asBool(fl["enable_kcp_proxy"], false),
-		DisableKCPInput:               asBool(fl["disable_kcp_input"], false),
-		DisableRelayKCP:               asBool(fl["disable_relay_kcp"], false),
-		EnableQUICProxy:               asBool(fl["enable_quic_proxy"], false),
-		DisableQUICInput:              asBool(fl["disable_quic_input"], false),
-		DisableRelayQUIC:              asBool(fl["disable_relay_quic"], false),
-		EnableUDPFEC:                  asBool(fl["enable_udp_fec"], false),
-		EnableUDPFECKCP:               asBool(fl["enable_udp_fec_kcp"], false),
-		EnableUDPFECQUIC:              asBool(fl["enable_udp_fec_quic"], false),
-		DefaultProtocol:               asStringDefault(fl["default_protocol"], "tcp"),
-		DevName:                       asString(fl["dev_name"]),
-		MTU:                           asDecimalString(fl["mtu"]),
-		RelayNetworkWhitelist:         asStringDefault(fl["relay_network_whitelist"], "*"),
-		DataCompressAlgo:              asStringDefault(fl["data_compress_algo"], "None"),
-		EncryptionAlgorithm:           asStringDefault(fl["encryption_algorithm"], "aes-gcm"),
-		ForeignRelayBpsLimit:          asDecimalString(fl["foreign_relay_bps_limit"]),
-		MultiThreadCount:              asDecimalString(fl["multi_thread_count"]),
-		InstanceRecvBpsLimit:          asDecimalString(fl["instance_recv_bps_limit"]),
-		SocketMark:                    asDecimalString(fl["socket_mark"]),
+		LatencyFirst:           asBool(fl["latency_first"], true),
+		MultiThread:            asBool(fl["multi_thread"], true),
+		PrivateMode:            asBool(fl["private_mode"], true),
+		EnableEncryption:       asBool(fl["enable_encryption"], true),
+		NoTun:                  asBool(fl["no_tun"], false),
+		AcceptDNS:              asBool(fl["accept_dns"], false),
+		EnableIPv6:             asBool(fl["enable_ipv6"], true),
+		BindDevice:             asBool(fl["bind_device"], true),
+		DisableP2P:             asBool(fl["disable_p2p"], false),
+		P2POnly:                asBool(fl["p2p_only"], false),
+		LazyP2P:                asBool(fl["lazy_p2p"], false),
+		NeedP2P:                asBool(fl["need_p2p"], false),
+		DisableUPNP:            asBool(fl["disable_upnp"], false),
+		DisableTCPHolePunching: asBool(fl["disable_tcp_hole_punching"], false),
+		DisableUDPHolePunching: asBool(fl["disable_udp_hole_punching"], false),
+		DisableSymHolePunching: asBool(fl["disable_sym_hole_punching"], false),
+		EnableExitNode:         asBool(fl["enable_exit_node"], false),
+		EnableKCPProxy:         asBool(fl["enable_kcp_proxy"], true),
+		EnableQUICProxy:        asBool(fl["enable_quic_proxy"], true),
+		EnableUDPFEC:           asBool(fl["enable_udp_fec"], true),
 	}
 }
 
@@ -542,7 +476,6 @@ func applyFlagsToMap(flags map[string]any, f FlagsForm) {
 	setBool("accept_dns", f.AcceptDNS)
 	setBool("enable_ipv6", f.EnableIPv6)
 	setBool("bind_device", f.BindDevice)
-	setBool("use_smoltcp", f.UseSmoltcp)
 	setBool("disable_p2p", f.DisableP2P)
 	setBool("p2p_only", f.P2POnly)
 	setBool("lazy_p2p", f.LazyP2P)
@@ -551,92 +484,10 @@ func applyFlagsToMap(flags map[string]any, f FlagsForm) {
 	setBool("disable_tcp_hole_punching", f.DisableTCPHolePunching)
 	setBool("disable_udp_hole_punching", f.DisableUDPHolePunching)
 	setBool("disable_sym_hole_punching", f.DisableSymHolePunching)
-	setBool("enable_udp_broadcast_relay", f.EnableUDPBroadcastRelay)
 	setBool("enable_exit_node", f.EnableExitNode)
-	setBool("disable_relay_data", f.DisableRelayData)
-	setBool("relay_all_peer_rpc", f.RelayAllPeerRPC)
-	setBool("prefer_peer_relay", f.PreferPeerRelay)
-	setBool("enable_relay_foreign_network_kcp", f.EnableRelayForeignNetworkKCP)
-	setBool("enable_relay_foreign_network_quic", f.EnableRelayForeignNetworkQUIC)
-	setBool("proxy_forward_by_system", f.ProxyForwardBySystem)
 	setBool("enable_kcp_proxy", f.EnableKCPProxy)
-	setBool("disable_kcp_input", f.DisableKCPInput)
-	setBool("disable_relay_kcp", f.DisableRelayKCP)
 	setBool("enable_quic_proxy", f.EnableQUICProxy)
-	setBool("disable_quic_input", f.DisableQUICInput)
-	setBool("disable_relay_quic", f.DisableRelayQUIC)
 	setBool("enable_udp_fec", f.EnableUDPFEC)
-	setBool("enable_udp_fec_kcp", f.EnableUDPFECKCP)
-	setBool("enable_udp_fec_quic", f.EnableUDPFECQUIC)
-
-	setStringOrDelete := func(key, val string) {
-		if val == "" {
-			delete(flags, key)
-		} else {
-			flags[key] = val
-		}
-	}
-	setStringOrDelete("default_protocol", f.DefaultProtocol)
-	setStringOrDelete("dev_name", f.DevName)
-	setStringOrDelete("data_compress_algo", f.DataCompressAlgo)
-	setStringOrDelete("encryption_algorithm", f.EncryptionAlgorithm)
-	// 允许显式空串（例如关闭中继白名单），因此始终写出。
-	flags["relay_network_whitelist"] = f.RelayNetworkWhitelist
-
-	setNumeric := func(key, raw string) {
-		raw = strings.TrimSpace(raw)
-		if raw == "" {
-			delete(flags, key)
-			return
-		}
-		if n, err := strconv.ParseInt(raw, 10, 64); err == nil && n >= 0 {
-			flags[key] = n
-			return
-		}
-		if _, err := strconv.ParseUint(raw, 10, 64); err == nil {
-			// 超过 int64 的 u64（如 bps 上限）以字符串写出，内核支持该写法。
-			flags[key] = raw
-			return
-		}
-		// 预览阶段允许尚未填完整的值，写字符串交给保存校验。
-		flags[key] = raw
-	}
-	setNumeric("mtu", f.MTU)
-	setNumeric("foreign_relay_bps_limit", f.ForeignRelayBpsLimit)
-	setNumeric("multi_thread_count", f.MultiThreadCount)
-	setNumeric("instance_recv_bps_limit", f.InstanceRecvBpsLimit)
-	setNumeric("socket_mark", f.SocketMark)
-}
-
-// applySecureToMap 把 [secure_mode] 写入 data。凭证接入时以凭证密钥作为本地私钥并启用安全模式。
-func applySecureToMap(data, existing map[string]any, f FormConfig) {
-	priv := f.Secure.LocalPrivateKey
-	enabled := f.Secure.Enabled
-	if f.CredentialSecret != "" {
-		priv = f.CredentialSecret
-		enabled = true
-	}
-	pub := f.Secure.LocalPublicKey
-	if !enabled && priv == "" && pub == "" {
-		delete(data, "secure_mode")
-		return
-	}
-	sec := map[string]any{}
-	for k, v := range asMap(existing["secure_mode"]) {
-		sec[k] = v
-	}
-	sec["enabled"] = enabled
-	if priv != "" {
-		sec["local_private_key"] = priv
-	} else {
-		delete(sec, "local_private_key")
-	}
-	if pub != "" {
-		sec["local_public_key"] = pub
-	} else {
-		delete(sec, "local_public_key")
-	}
-	data["secure_mode"] = sec
 }
 
 func peerExtras(v any) map[string]map[string]any {

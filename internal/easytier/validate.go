@@ -3,11 +3,52 @@ package easytier
 import (
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // maxWGClients 与 v2.7.2 内核的 MAX_VPN_PORTAL_CLIENTS 保持一致。
 const maxWGClients = 64
+
+// validateDerpRules 校验使用 DERP 中继时的内核硬性要求（见 easytier-core 配置校验）：
+//   - DERP 需要非空且至少 16 字节的 network_secret；
+//   - network_name 需为 3-64 个字符；
+//   - 不能显式关闭安全模式（[secure_mode] enabled = false）；
+//   - 不支持临时凭证接入（无 network_secret）。
+//
+// 草稿保存时仅对已填写的内容做检查；启动校验（forStart）时全部检查。
+func validateDerpRules(f FormConfig, forStart bool) error {
+	hasDerp := false
+	for _, p := range f.Peers {
+		if scheme, _, ok := splitScheme(strings.TrimSpace(p)); ok && scheme == "derp" {
+			hasDerp = true
+			break
+		}
+	}
+	if !hasDerp {
+		return nil
+	}
+	if f.SecureModeDisabled {
+		return fmt.Errorf("使用 DERP 中继时需要启用安全模式（[secure_mode] enabled = true）")
+	}
+	if f.CredentialMode {
+		return fmt.Errorf("DERP 中继不支持临时凭证接入，请改用网络密钥")
+	}
+	if forStart || strings.TrimSpace(f.NetworkName) != "" {
+		n := utf8.RuneCountInString(strings.TrimSpace(f.NetworkName))
+		if n < 3 || n > 64 {
+			return fmt.Errorf("使用 DERP 中继时，网络名称需为 3-64 个字符")
+		}
+	}
+	if forStart || strings.TrimSpace(f.NetworkSecret) != "" {
+		secret := strings.TrimSpace(f.NetworkSecret)
+		if len(secret) < 16 {
+			return fmt.Errorf("使用 DERP 中继时，网络密钥至少需要 16 个字节（UTF-8）")
+		}
+	}
+	return nil
+}
 
 // EnsureWGPrivateKey 在启用 WireGuard 门户但未填私钥时自动生成一个并写回表单。
 // 私钥持久化到 TOML，保证重启后已导入的 WireGuard 客户端配置继续有效。
@@ -43,13 +84,13 @@ func validatePortForwards(list []PortForward) error {
 		if pf.BindAddr == "" {
 			return fmt.Errorf("%s：缺少本机监听地址（如 0.0.0.0:8080）", label)
 		}
-		if err := validateHostPort(pf.BindAddr); err != nil {
+		if err := validateIPHostPort(pf.BindAddr); err != nil {
 			return fmt.Errorf("%s：本机监听地址不合法（%v）", label, err)
 		}
 		if pf.DstAddr == "" {
 			return fmt.Errorf("%s：缺少虚拟网内目标地址（如 10.144.0.20:5201）", label)
 		}
-		if err := validateHostPort(pf.DstAddr); err != nil {
+		if err := validateIPHostPort(pf.DstAddr); err != nil {
 			return fmt.Errorf("%s：目标地址不合法（%v）", label, err)
 		}
 		// 备注仅作说明，限制长度并拒绝换行/控制字符，避免写回 TOML 时破坏格式。
@@ -93,7 +134,7 @@ func ValidateWG(f FormConfig, forStart bool) error {
 		}
 	}
 	if wg.Listen != "" {
-		if err := validateHostPort(wg.Listen); err != nil {
+		if err := validateIPHostPort(wg.Listen); err != nil {
 			return fmt.Errorf("WireGuard 监听地址不合法：%v", err)
 		}
 	}
@@ -131,7 +172,7 @@ func ValidateWG(f FormConfig, forStart bool) error {
 	}
 
 	if wg.Enabled {
-		if strings.TrimSpace(f.NetworkSecret) == "" && strings.TrimSpace(f.CredentialSecret) == "" {
+		if strings.TrimSpace(f.NetworkSecret) == "" && !f.CredentialMode {
 			return fmt.Errorf("启用 WireGuard 接入前，必须填写网络密钥（network_secret）")
 		}
 		if strings.TrimSpace(wg.Listen) == "" {
@@ -174,8 +215,22 @@ func validateWGClientIP(raw string) (string, error) {
 	if raw == "" {
 		return "", fmt.Errorf("虚拟 IP 不能为空")
 	}
+	// 内核接受裸 IPv4（按 /32 处理）；返回地址字符串供重复检测。
 	if !strings.Contains(raw, "/") {
-		return "", fmt.Errorf("虚拟 IP 必须带前缀长度（例如 10.14.14.2/24）")
+		ip := net.ParseIP(raw)
+		if ip == nil || ip.To4() == nil {
+			return "", fmt.Errorf("虚拟 IP 需为合法的 IPv4 地址或网段（例如 10.14.14.2/24）")
+		}
+		return ip.To4().String(), nil
+	}
+	// 先确认地址部分是 IPv4，再检查前缀长度（net.ParseCIDR 对 /33 只返回笼统错误）。
+	slash := strings.LastIndex(raw, "/")
+	hostPart := raw[:slash]
+	if ip := net.ParseIP(hostPart); ip == nil || ip.To4() == nil {
+		return "", fmt.Errorf("虚拟 IP 需为合法的 IPv4 网段地址（例如 10.14.14.2/24）")
+	}
+	if ones, err := strconv.Atoi(raw[slash+1:]); err != nil || ones < 1 || ones > 32 {
+		return "", fmt.Errorf("虚拟 IP 前缀长度需在 1-32 之间（例如 /24）")
 	}
 	ip, ipnet, err := net.ParseCIDR(raw)
 	if err != nil || ip.To4() == nil {
@@ -183,8 +238,12 @@ func validateWGClientIP(raw string) (string, error) {
 	}
 	ip4 := ip.To4()
 	ones, bits := ipnet.Mask.Size()
-	if bits != 32 || ones < 1 || ones > 30 {
-		return "", fmt.Errorf("虚拟 IP 前缀长度需在 1-30 之间（例如 /24）")
+	if bits != 32 || ones < 1 || ones > 32 {
+		return "", fmt.Errorf("虚拟 IP 前缀长度需在 1-32 之间（例如 /24）")
+	}
+	// /31、/32 没有网络地址与广播地址之分，允许直接使用主机地址。
+	if ones >= 31 {
+		return ip4.String(), nil
 	}
 	network := ipnet.IP.To4()
 	if ip4.Equal(network) {
@@ -205,7 +264,14 @@ func validateWGClientIP(raw string) (string, error) {
 // parseIPv4OfCIDR 从形如 10.126.126.1/24 的字符串中取出 IPv4 地址；解析失败返回 nil。
 func parseIPv4OfCIDR(s string) net.IP {
 	s = strings.TrimSpace(s)
-	if s == "" || !strings.Contains(s, "/") {
+	if s == "" {
+		return nil
+	}
+	// 内核接受裸 IPv4 地址（按 /24 处理）。
+	if !strings.Contains(s, "/") {
+		if ip := net.ParseIP(s); ip != nil {
+			return ip.To4()
+		}
 		return nil
 	}
 	ip, _, err := net.ParseCIDR(s)

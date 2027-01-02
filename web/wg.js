@@ -159,7 +159,7 @@
     return '<section class="card wg-devices"><div class="card-head"><h2 class="card-title">' + ET.icon('server') +
       '客户端 <span class="card-sub">' + clients.length + ' 台</span></h2>' +
       '<button type="button" class="btn btn--sm btn--ghost" data-wg-action="help" aria-expanded="false">' + ET.icon('info') + '如何接入</button></div>' +
-      '<div class="wg-help" hidden>点击设备行的二维码图标，用 WireGuard 扫码后打开隧道。若仍离线，请确认手机能访问连接地址：IPv6 需允许 UDP 入站，内网测试可改用 NAS 局域网地址和端口。更改后请重新导入。</div>' + rows + '</section>';
+      '<div class="wg-help" hidden>点设备行二维码图标，用 WireGuard 扫码并打开隧道；仍离线请确认手机能访问连接地址（IPv6 需允许 UDP 入站，内网可改用 NAS 局域网地址）。</div>' + rows + '</section>';
   }
 
   function buildHtml(status) {
@@ -187,7 +187,7 @@
         '<section class="card"><div class="empty">' +
         ET.emptyArt('shield') +
         '<div class="empty-title">内核未运行</div>' +
-        '<div class="empty-desc">WireGuard 接入依赖正在运行的 EasyTier 内核。请先启动一个已经启用 WireGuard 接入的配置，再回到这里查看客户端状态、导出配置与二维码。</div>' +
+        '<div class="empty-desc">请先启动一个已启用 WireGuard 接入的配置，再回到这里查看状态与导出配置。</div>' +
         '<div class="empty-actions">' +
         startBtn +
         '<button type="button" class="btn btn--secondary" data-wg-action="go-configs">' +
@@ -205,7 +205,7 @@
         '<section class="card"><div class="empty">' +
         ET.emptyArt('shield') +
         '<div class="empty-title">当前配置未启用 WireGuard 接入</div>' +
-        '<div class="empty-desc">请先在配置页停止当前网络，再编辑配置：打开“WireGuard 接入”、添加客户端并填写网络密钥。保存并重新启动后，即可在这里导出配置与二维码。</div>' +
+        '<div class="empty-desc">请先在配置页停止当前网络，再编辑配置开启 WireGuard 接入、添加客户端并填写网络密钥；保存启动后即可导出配置。</div>' +
         '<div class="empty-actions">' +
         '<button type="button" class="btn btn--primary" data-wg-action="go-configs">' +
         ET.icon('sliders') +
@@ -322,8 +322,8 @@
         // 按 Endpoint 地址族给出针对性提示（IPv6 需要路由器放行入站与 DDNS 习惯）
         var epText = String(data.endpoint || '');
         body.querySelector('.wg-endpoint-tip').textContent = epText.charAt(0) === '['
-          ? '当前 Endpoint 为 IPv6：请确认手机所在网络支持 IPv6，且路由器防火墙已放行该 UDP 端口入站；IPv6 前缀变化时建议填写 IPv6 DDNS。同 Wi-Fi 测试可改用 NAS 内网 IP:端口。'
-          : '同 Wi-Fi 请改用 NAS 内网 IP:端口后重新生成二维码；外网访问需在路由器把 UDP 端口转发到 NAS。手机 WireGuard App 需打开隧道开关，等待 10~30 秒再刷新本页。';
+          ? 'Endpoint 为 IPv6：请确认手机支持 IPv6，且路由器已放行该 UDP 端口入站；前缀变化时建议填 DDNS。同 Wi-Fi 可改用 NAS 内网 IP。'
+          : '同 Wi-Fi 请改用 NAS 内网 IP:端口；外网需在路由器转发 UDP 端口。手机打开隧道后等 10~30 秒再刷新。';
         var img = body.querySelector('.wg-qr-img');
         img.src = qrUrl;
         img.alt = '客户端 ' + clientName + ' 的 WireGuard 配置二维码';

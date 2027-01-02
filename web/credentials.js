@@ -79,12 +79,12 @@
       '<span class="field-hint">到期后凭证自动失效，访客无法再接入。</span></label>' +
       '<label class="field"><span class="field-label">ACL 分组（可选）</span>' +
       '<input class="input" id="credGroups" type="text" placeholder="如 staff, guest" value="' + ET.esc(form.groups) + '" autocomplete="off" spellcheck="false" />' +
-      '<span class="field-hint">用于配合 ACL 规则限制访客可访问的范围；留空表示不分组。</span></label>' +
+      '<span class="field-hint">配合 ACL 规则限制访客访问范围；留空不分组。</span></label>' +
       '<label class="field"><span class="field-label">允许代理的网段（可选）</span>' +
       '<input class="input" id="credCidrs" type="text" placeholder="如 192.168.1.0/24" value="' + ET.esc(form.cidrs) + '" autocomplete="off" spellcheck="false" />' +
       '<span class="field-hint">限制该凭证可代理的子网网段，多个用逗号分隔。</span></label>' +
       '<div class="switch-row"><div class="switch-text"><div class="switch-title">可重复使用</div>' +
-      '<div class="switch-desc">关闭后该凭证只能被一个访客接入，适合一对一分享。</div></div>' +
+      '<div class="switch-desc">关闭后仅允许一个访客接入。</div></div>' +
       '<label class="switch"><input type="checkbox" id="credReusable" ' + (form.reusable ? 'checked ' : '') +
       'aria-label="可重复使用" /><span class="slider"></span></label></div>' +
       '<div class="switch-row"><div class="switch-text"><div class="switch-title">允许中继</div>' +
@@ -159,7 +159,7 @@
     } else if (!state.items.length) {
       body = '<div class="empty">' + ET.emptyArt('shield') +
         '<div class="empty-title">暂无有效凭证</div>' +
-        '<div class="empty-desc">在左侧生成一条临时凭证，把凭证密钥发给访客即可接入网络，无需分享永久网络密钥。</div></div>';
+        '<div class="empty-desc">在左侧生成临时凭证，把密钥发给访客即可接入，无需分享网络密钥。</div></div>';
     } else {
       body = '<ul class="cred-list">' + state.items.map(credentialRow).join('') + '</ul>';
     }
@@ -185,7 +185,7 @@
         head +
         '<section class="card"><div class="empty">' + ET.emptyArt('shield') +
         '<div class="empty-title">内核未运行</div>' +
-        '<div class="empty-desc">临时凭证依赖正在运行的 EasyTier 内核。请先启动一个网络，再回到这里生成访客凭证。</div>' +
+        '<div class="empty-desc">请先启动一个网络，再回来生成访客凭证。</div>' +
         '<div class="empty-actions"><button type="button" class="btn btn--primary" data-cred-action="go-configs">' +
         ET.icon('sliders') + '<span>去配置页</span></button></div></div></section>'
       );

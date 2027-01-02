@@ -730,7 +730,7 @@
       '</div>' +
       (!configs.length && state.configsLoaded ? '<div class="field-hint" style="margin-top:10px">还没有配置，先新建一个吧。</div>' : '') +
       (configs.length
-        ? '<div class="field-hint overview-hint">启动一次后会自动记住；下次应用或 NAS 重启时会自动恢复运行（在界面点击“停止”后不再自动启动）。</div>'
+        ? '<div class="field-hint overview-hint">启动一次后会自动记住，应用或 NAS 重启时自动恢复（点击“停止”后不再自动启动）。</div>'
         : '') +
       '</div></section></div>'
     );
@@ -786,7 +786,7 @@
         '<tbody>' + sorted.map(peerRowHtml).join('') + '</tbody></table></div>'
       : '<div class="empty" style="padding:28px 12px">' + ET.emptyArt('network', 'sm') +
         '<div class="empty-title">暂无对端节点</div>' +
-        '<div class="empty-desc">确认其他设备使用相同的网络名称与网络密钥，并已连接到同一共享节点或对端地址。</div></div>';
+        '<div class="empty-desc">确认其他设备使用相同的网络名称与密钥，并连接到同一共享节点或对端。</div></div>';
 
     return (
       overviewPageHead() +

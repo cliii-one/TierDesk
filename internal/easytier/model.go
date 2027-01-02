@@ -16,38 +16,28 @@ var configNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 // FormConfig 是配置的可视化表单模型。它与 TOML 文件互为映射，
 // 表单未覆盖的字段（acl、port_forward 等）在保存时原样保留在 TOML 中。
 type FormConfig struct {
-	Name                   string        `json:"name"`
-	NetworkName            string        `json:"networkName"`
-	NetworkSecret          string        `json:"networkSecret"`
-	CredentialSecret       string        `json:"credentialSecret"` // 临时凭证接入（写入 secure_mode.local_private_key）
-	Hostname               string        `json:"hostname"`
-	InstanceName           string        `json:"instanceName"`
-	Netns                  string        `json:"netns"` // Linux 网络命名空间（可选）
-	DHCP                   bool          `json:"dhcp"`
-	DHCPCIDR               string        `json:"dhcpCidr"` // 自定义 DHCP 网段（可选，如 10.126.126.0/24）
-	IPv4                   string        `json:"ipv4"`
-	IPv6                   string        `json:"ipv6"`
-	DHCPv6                 bool          `json:"dhcpv6"`
-	DHCPv6CIDR             string        `json:"dhcpv6Cidr"`
-	IPv6PublicAddrProvider bool          `json:"ipv6PublicAddrProvider"`
-	IPv6PublicAddrAuto     bool          `json:"ipv6PublicAddrAuto"`
-	IPv6PublicAddrPrefix   string        `json:"ipv6PublicAddrPrefix"`
-	Peers                  []string      `json:"peers"`
-	Listeners              []string      `json:"listeners"`
-	MappedListeners        []string      `json:"mappedListeners"`
-	ProxyNetworks          []string      `json:"proxyNetworks"`
-	ExitNodes              []string      `json:"exitNodes"`
-	Routes                 []string      `json:"routes"`
-	Socks5Proxy            string        `json:"socks5Proxy"`
-	PortForwards           []PortForward `json:"portForwards"`
-	Flags                  FlagsForm     `json:"flags"`
-	WG                     WGForm        `json:"wg"`
-	Secure                 SecureForm    `json:"secure"`
-	TCPWhitelist           []string      `json:"tcpWhitelist"`
-	UDPWhitelist           []string      `json:"udpWhitelist"`
-	StunServers            []string      `json:"stunServers"`
-	TCPStunServers         []string      `json:"tcpStunServers"`
-	StunServersV6          []string      `json:"stunServersV6"`
+	Name          string        `json:"name"`
+	NetworkName   string        `json:"networkName"`
+	NetworkSecret string        `json:"networkSecret"`
+	Hostname      string        `json:"hostname"`
+	DHCP          bool          `json:"dhcp"`
+	DHCPCIDR      string        `json:"dhcpCidr"` // 自定义 DHCP 网段（可选，如 10.126.126.0/24）
+	IPv4          string        `json:"ipv4"`
+	IPv6          string        `json:"ipv6"`
+	DHCPv6        bool          `json:"dhcpv6"`
+	DHCPv6CIDR    string        `json:"dhcpv6Cidr"`
+	Peers         []string      `json:"peers"`
+	Listeners     []string      `json:"listeners"`
+	ProxyNetworks []string      `json:"proxyNetworks"`
+	PortForwards  []PortForward `json:"portForwards"`
+	Flags         FlagsForm     `json:"flags"`
+	WG            WGForm        `json:"wg"`
+	// CredentialMode 是只读标记：底稿为凭证接入（network_secret 为空且 secure_mode 启用私钥）时为 true。
+	// 不参与表单 JSON 与 TOML 读写，仅用于启动/表单校验时识别凭证接入，避免误报“必须填写网络密钥”。
+	CredentialMode bool `json:"-"`
+	// SecureModeDisabled 是只读标记：底稿显式写了 [secure_mode] 但未启用时为 true。
+	// DERP 中继要求安全模式处于启用状态，用于提前给出中文提示。
+	SecureModeDisabled bool `json:"-"`
 }
 
 // PortForward 是一条端口转发规则：把本机 bind 地址的 TCP/UDP 流量转发到虚拟网内的 dst 地址。
@@ -59,15 +49,9 @@ type PortForward struct {
 	Comment  string `json:"comment"` // 备注，仅用于说明规则用途，不影响转发行为
 }
 
-// SecureForm 对应 TOML 的 [secure_mode]（Noise 安全模式 / 凭证接入）。
-type SecureForm struct {
-	Enabled         bool   `json:"enabled"`
-	LocalPrivateKey string `json:"localPrivateKey"`
-	LocalPublicKey  string `json:"localPublicKey"`
-}
-
-// FlagsForm 是 TOML [flags] 的表单模型，字段与 EasyTier v2.7.2 的 Flags 对齐。
-// 布尔字段按官方默认值初始化（enable_ipv6、bind_device 默认开启）；数值/枚举字段为空表示不写入该键。
+// FlagsForm 是 TOML [flags] 的表单模型，只暴露常用开关；未建模的 flags 会原样保留在 TOML 中。
+// 默认值原则：正向优化开关默认启用（延迟优先、多线程、私有模式、加密、IPv6、绑定网卡、KCP/QUIC 代理、UDP FEC），
+// 限制/禁用类开关默认关闭，方便新手开箱即用。
 type FlagsForm struct {
 	// 常用开关
 	LatencyFirst     bool `json:"latencyFirst"`
@@ -77,47 +61,22 @@ type FlagsForm struct {
 	NoTun            bool `json:"noTun"`
 	AcceptDNS        bool `json:"acceptDns"`
 	// 网络与 P2P
-	EnableIPv6              bool `json:"enableIpv6"`
-	BindDevice              bool `json:"bindDevice"`
-	UseSmoltcp              bool `json:"useSmoltcp"`
-	DisableP2P              bool `json:"disableP2p"`
-	P2POnly                 bool `json:"p2pOnly"`
-	LazyP2P                 bool `json:"lazyP2p"`
-	NeedP2P                 bool `json:"needP2p"`
-	DisableUPNP             bool `json:"disableUpnp"`
-	DisableTCPHolePunching  bool `json:"disableTcpHolePunching"`
-	DisableUDPHolePunching  bool `json:"disableUdpHolePunching"`
-	DisableSymHolePunching  bool `json:"disableSymHolePunching"`
-	EnableUDPBroadcastRelay bool `json:"enableUdpBroadcastRelay"`
+	EnableIPv6             bool `json:"enableIpv6"`
+	BindDevice             bool `json:"bindDevice"`
+	DisableP2P             bool `json:"disableP2p"`
+	P2POnly                bool `json:"p2pOnly"`
+	LazyP2P                bool `json:"lazyP2p"`
+	NeedP2P                bool `json:"needP2p"`
+	DisableUPNP            bool `json:"disableUpnp"`
+	DisableTCPHolePunching bool `json:"disableTcpHolePunching"`
+	DisableUDPHolePunching bool `json:"disableUdpHolePunching"`
+	DisableSymHolePunching bool `json:"disableSymHolePunching"`
 	// 中继与出口
-	EnableExitNode                bool `json:"enableExitNode"`
-	DisableRelayData              bool `json:"disableRelayData"`
-	RelayAllPeerRPC               bool `json:"relayAllPeerRpc"`
-	PreferPeerRelay               bool `json:"preferPeerRelay"`
-	EnableRelayForeignNetworkKCP  bool `json:"enableRelayForeignNetworkKcp"`
-	EnableRelayForeignNetworkQUIC bool `json:"enableRelayForeignNetworkQuic"`
-	ProxyForwardBySystem          bool `json:"proxyForwardBySystem"`
-	// KCP / QUIC 代理与 UDP FEC
-	EnableKCPProxy   bool `json:"enableKcpProxy"`
-	DisableKCPInput  bool `json:"disableKcpInput"`
-	DisableRelayKCP  bool `json:"disableRelayKcp"`
-	EnableQUICProxy  bool `json:"enableQuicProxy"`
-	DisableQUICInput bool `json:"disableQuicInput"`
-	DisableRelayQUIC bool `json:"disableRelayQuic"`
-	EnableUDPFEC     bool `json:"enableUdpFec"`
-	EnableUDPFECKCP  bool `json:"enableUdpFecKcp"`
-	EnableUDPFECQUIC bool `json:"enableUdpFecQuic"`
-	// 文本 / 数值 / 枚举
-	DefaultProtocol       string `json:"defaultProtocol"`
-	DevName               string `json:"devName"`
-	MTU                   string `json:"mtu"`
-	RelayNetworkWhitelist string `json:"relayNetworkWhitelist"`
-	DataCompressAlgo      string `json:"dataCompressAlgo"`
-	EncryptionAlgorithm   string `json:"encryptionAlgorithm"`
-	ForeignRelayBpsLimit  string `json:"foreignRelayBpsLimit"`
-	MultiThreadCount      string `json:"multiThreadCount"`
-	InstanceRecvBpsLimit  string `json:"instanceRecvBpsLimit"`
-	SocketMark            string `json:"socketMark"`
+	EnableExitNode bool `json:"enableExitNode"`
+	// 代理与加速
+	EnableKCPProxy  bool `json:"enableKcpProxy"`
+	EnableQUICProxy bool `json:"enableQuicProxy"`
+	EnableUDPFEC    bool `json:"enableUdpFec"`
 }
 
 // WGForm 对应 TOML 的 [vpn_portal_config]（EasyTier v2.7 新结构）。
@@ -145,14 +104,15 @@ func DefaultFormConfig(hostname string) FormConfig {
 		DHCP:      true,
 		Listeners: []string{"tcp://0.0.0.0:11010", "udp://0.0.0.0:11010"},
 		Flags: FlagsForm{
-			LatencyFirst:          true,
-			EnableEncryption:      true,
-			EnableIPv6:            true,
-			BindDevice:            true,
-			DefaultProtocol:       "tcp",
-			RelayNetworkWhitelist: "*",
-			DataCompressAlgo:      "None",
-			EncryptionAlgorithm:   "aes-gcm",
+			LatencyFirst:     true,
+			MultiThread:      true,
+			PrivateMode:      true,
+			EnableEncryption: true,
+			EnableIPv6:       true,
+			BindDevice:       true,
+			EnableKCPProxy:   true,
+			EnableQUICProxy:  true,
+			EnableUDPFEC:     true,
 		},
 		WG: WGForm{
 			Listen: "0.0.0.0:11013",
@@ -182,7 +142,24 @@ func (f *FormConfig) Normalize() {
 	f.WG.Listen = strings.TrimSpace(f.WG.Listen)
 	f.WG.PrivateKey = strings.TrimSpace(f.WG.PrivateKey)
 	f.Peers = trimList(f.Peers)
-	f.Listeners = trimList(f.Listeners)
+	// 对端节点兼容旧写法：无协议前缀的 host:port 补成 tcp://，避免把内核拒绝的裸地址写入 TOML。
+	for i, p := range f.Peers {
+		if !strings.Contains(p, "://") && strings.Contains(p, ":") {
+			f.Peers[i] = "tcp://" + p
+		}
+	}
+	// 监听地址：裸端口（如 11010）按官方端口偏移展开为多协议 URL（TOML 只接受 URL 或 proto:port）。
+	listeners := make([]string, 0, len(f.Listeners)*2)
+	for _, l := range trimList(f.Listeners) {
+		if isDigits(l) {
+			if p := atoiSafe(l); p >= 1 && p <= 65535 {
+				listeners = append(listeners, ExpandBarePortListener(p)...)
+				continue
+			}
+		}
+		listeners = append(listeners, l)
+	}
+	f.Listeners = listeners
 	f.ProxyNetworks = trimList(f.ProxyNetworks)
 	forwards := make([]PortForward, 0, len(f.PortForwards))
 	for _, pf := range f.PortForwards {
@@ -201,6 +178,12 @@ func (f *FormConfig) Normalize() {
 	for _, c := range f.WG.Clients {
 		c.Name = strings.TrimSpace(c.Name)
 		c.VirtualIP = strings.TrimSpace(c.VirtualIP)
+		// 兼容内核接受的裸 IPv4 写法：补成 /32，保证回程路由推导可用。
+		if c.VirtualIP != "" && !strings.Contains(c.VirtualIP, "/") {
+			if ip := net.ParseIP(c.VirtualIP); ip != nil && ip.To4() != nil {
+				c.VirtualIP += "/32"
+			}
+		}
 		c.Groups = trimList(c.Groups)
 		// 整行留空的客户端视为未填写，直接丢弃。
 		if c.Name == "" && c.VirtualIP == "" {
@@ -209,34 +192,9 @@ func (f *FormConfig) Normalize() {
 		clients = append(clients, c)
 	}
 	f.WG.Clients = clients
-	f.CredentialSecret = strings.TrimSpace(f.CredentialSecret)
-	f.InstanceName = strings.TrimSpace(f.InstanceName)
-	f.Netns = strings.TrimSpace(f.Netns)
 	f.DHCPCIDR = strings.TrimSpace(f.DHCPCIDR)
 	f.IPv6 = strings.TrimSpace(f.IPv6)
 	f.DHCPv6CIDR = strings.TrimSpace(f.DHCPv6CIDR)
-	f.IPv6PublicAddrPrefix = strings.TrimSpace(f.IPv6PublicAddrPrefix)
-	f.MappedListeners = trimList(f.MappedListeners)
-	f.ExitNodes = trimList(f.ExitNodes)
-	f.Routes = trimList(f.Routes)
-	f.Socks5Proxy = normalizeSocks5Proxy(f.Socks5Proxy)
-	f.TCPWhitelist = trimList(f.TCPWhitelist)
-	f.UDPWhitelist = trimList(f.UDPWhitelist)
-	f.StunServers = trimList(f.StunServers)
-	f.TCPStunServers = trimList(f.TCPStunServers)
-	f.StunServersV6 = trimList(f.StunServersV6)
-	f.Secure.LocalPrivateKey = strings.TrimSpace(f.Secure.LocalPrivateKey)
-	f.Secure.LocalPublicKey = strings.TrimSpace(f.Secure.LocalPublicKey)
-	f.Flags.DefaultProtocol = strings.ToLower(strings.TrimSpace(f.Flags.DefaultProtocol))
-	f.Flags.DevName = strings.TrimSpace(f.Flags.DevName)
-	f.Flags.MTU = strings.TrimSpace(f.Flags.MTU)
-	f.Flags.RelayNetworkWhitelist = strings.TrimSpace(f.Flags.RelayNetworkWhitelist)
-	f.Flags.DataCompressAlgo = strings.TrimSpace(f.Flags.DataCompressAlgo)
-	f.Flags.EncryptionAlgorithm = strings.TrimSpace(f.Flags.EncryptionAlgorithm)
-	f.Flags.ForeignRelayBpsLimit = strings.TrimSpace(f.Flags.ForeignRelayBpsLimit)
-	f.Flags.MultiThreadCount = strings.TrimSpace(f.Flags.MultiThreadCount)
-	f.Flags.InstanceRecvBpsLimit = strings.TrimSpace(f.Flags.InstanceRecvBpsLimit)
-	f.Flags.SocketMark = strings.TrimSpace(f.Flags.SocketMark)
 }
 
 func trimList(in []string) []string {
@@ -247,16 +205,6 @@ func trimList(in []string) []string {
 		}
 	}
 	return out
-}
-
-// normalizeSocks5Proxy 把纯端口写法（如 1080）规范为 socks5://0.0.0.0:1080，
-// 其余写法保持原样，交给校验逻辑检查。
-func normalizeSocks5Proxy(raw string) string {
-	s := strings.TrimSpace(raw)
-	if s != "" && isDigits(s) {
-		return "socks5://0.0.0.0:" + s
-	}
-	return s
 }
 
 // ValidateForm 校验表单字段。forStart 为 true 时执行启动前的必填校验；
@@ -280,7 +228,7 @@ func ValidateForm(f FormConfig, forStart bool) error {
 		}
 	}
 	if f.IPv4 != "" {
-		if err := validateIPv4CIDR(f.IPv4); err != nil {
+		if err := validateIPv4Node(f.IPv4); err != nil {
 			return fmt.Errorf("虚拟 IPv4 格式不正确：%v", err)
 		}
 	}
@@ -305,14 +253,24 @@ func ValidateForm(f FormConfig, forStart bool) error {
 	if err := validateExtendedForm(f); err != nil {
 		return err
 	}
+	if err := validateDerpRules(f, forStart); err != nil {
+		return err
+	}
 	return nil
 }
 
-// validateIPv4CIDR 校验形如 10.126.126.1/24 的 IPv4 CIDR。
-func validateIPv4CIDR(s string) error {
+// validateIPv4Node 校验本机虚拟 IPv4：内核接受裸地址（按 /24 处理）或带前缀的网段，前缀 1-32。
+func validateIPv4Node(s string) error {
 	s = strings.TrimSpace(s)
+	if s == "" {
+		return fmt.Errorf("不能为空")
+	}
 	if !strings.Contains(s, "/") {
-		return fmt.Errorf("缺少前缀长度（例如 10.126.126.1/24）")
+		ip := net.ParseIP(s)
+		if ip == nil || ip.To4() == nil {
+			return fmt.Errorf("需为 IPv4 地址或带前缀的网段（如 10.126.126.1/24）")
+		}
+		return nil
 	}
 	ip, ipnet, err := net.ParseCIDR(s)
 	if err != nil {
@@ -322,8 +280,48 @@ func validateIPv4CIDR(s string) error {
 		return fmt.Errorf("仅支持 IPv4 网段")
 	}
 	ones, bits := ipnet.Mask.Size()
-	if bits != 32 || ones == 0 {
+	if bits != 32 || ones < 1 || ones > 32 {
 		return fmt.Errorf("前缀长度不合法")
+	}
+	return nil
+}
+
+// validateIPv4CIDR 校验网段（子网代理、手动路由）：需为 IPv4 网段地址（主机位为 0），前缀 0-32。
+func validateIPv4CIDR(s string) error {
+	s = strings.TrimSpace(s)
+	if !strings.Contains(s, "/") {
+		return fmt.Errorf("缺少前缀长度（例如 192.168.1.0/24）")
+	}
+	ip, ipnet, err := net.ParseCIDR(s)
+	if err != nil {
+		return fmt.Errorf("不是合法的 IPv4 网段")
+	}
+	if ip.To4() == nil {
+		return fmt.Errorf("仅支持 IPv4 网段")
+	}
+	_, bits := ipnet.Mask.Size()
+	if bits != 32 {
+		return fmt.Errorf("前缀长度不合法")
+	}
+	// 内核要求 CIDR 主机位为 0（如 192.168.1.0/24），否则会报 host part of address was not zero。
+	if !ip.Equal(ipnet.IP) {
+		return fmt.Errorf("需为网段地址（主机位为 0，如 192.168.1.0/24）")
+	}
+	return nil
+}
+
+// validateDHCPv4CIDR 校验 DHCP 自定义 IPv4 网段，规则对齐内核：需为网段地址且前缀长度 0-30（/31、/32 不支持）。
+func validateDHCPv4CIDR(s string) error {
+	if err := validateIPv4CIDR(s); err != nil {
+		return err
+	}
+	_, ipnet, err := net.ParseCIDR(strings.TrimSpace(s))
+	if err != nil {
+		return fmt.Errorf("不是合法的 IPv4 网段")
+	}
+	ones, bits := ipnet.Mask.Size()
+	if bits != 32 || ones > 30 {
+		return fmt.Errorf("前缀长度不能超过 /30（需保留可用主机地址，/31 与 /32 不支持）")
 	}
 	return nil
 }
@@ -462,13 +460,17 @@ func validateListenerURI(s string) error {
 	}
 	scheme, rest, ok := splitScheme(s)
 	if !ok {
-		// proto:port 简写（如 wg:11011）：协议不支持监听时直接拦下。
-		if i := strings.Index(s, ":"); i > 0 && isDigits(s[i+1:]) {
-			if meta, known := schemeMetas[strings.ToLower(s[:i])]; known && !meta.listener {
-				return fmt.Errorf("监听地址不支持 %q 协议（该协议仅用于对端连接或发现地址）", strings.ToLower(s[:i]))
+		// proto:port 简写（如 wg:11011）：协议必须支持监听，端口需合法。
+		// 注意 0.0.0.0:11010 这类 host:port 不是合法写法（内核按 URL 解析会报错），前缀含点/方括号时不做简写处理。
+		if i := strings.Index(s, ":"); i > 0 && isDigits(s[i+1:]) && !strings.ContainsAny(s[:i], ".[]") {
+			p := strings.ToLower(s[:i])
+			meta, known := schemeMetas[p]
+			if !known || !meta.listener {
+				return fmt.Errorf("监听地址不支持 %q 协议（支持 %s）", p, listenerSchemesText)
 			}
+			return validatePort(s[i+1:])
 		}
-		return validateHostPort(s)
+		return fmt.Errorf("应为 协议://主机:端口（如 tcp://0.0.0.0:11010）、协议:端口（如 wg:11011）或端口号")
 	}
 	meta, known := schemeMetas[scheme]
 	if !known {
@@ -548,6 +550,26 @@ func validateHostPortRule(raw string, rule portRule) error {
 // validateHostPort 校验 host:port（支持 [IPv6]:port、域名、IPv4）。
 func validateHostPort(s string) error {
 	return validateHostPortRule(s, portRequired)
+}
+
+// validateIPHostPort 校验 IP:端口（如 0.0.0.0:11013、[::]:11013）。
+// 内核的 SocketAddr 字段（端口转发 bind/dst、WireGuard 监听）不接受域名。
+func validateIPHostPort(s string) error {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return fmt.Errorf("不能为空")
+	}
+	if strings.ContainsAny(s, " \t\r\n/") {
+		return fmt.Errorf("不能包含空白或路径")
+	}
+	host, portStr, err := net.SplitHostPort(s)
+	if err != nil {
+		return fmt.Errorf("应为 IP:端口（如 0.0.0.0:11013）")
+	}
+	if net.ParseIP(host) == nil {
+		return fmt.Errorf("主机需为 IP 地址（不支持域名，如 0.0.0.0 或 ::）")
+	}
+	return validatePort(portStr)
 }
 
 // validateHost 校验主机部分非空且不含空白、路径、@ 等非法字符。

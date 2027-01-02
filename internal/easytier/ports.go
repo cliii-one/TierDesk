@@ -39,6 +39,24 @@ var listenerPortOffsets = []struct {
 	{scheme: "faketcp", network: "tcp", offset: 3},
 }
 
+// ExpandBarePortListener 把裸端口监听（如 11010）按官方端口偏移展开为显式 URL 列表。
+// EasyTier 的 TOML listeners 只接受 URL（或 proto:port 简写），纯端口号仅在命令行 -l 有效，
+// 因此表单/API 收到裸端口时需展开后再写入 TOML，否则内核会报 relative URL without a base。
+func ExpandBarePortListener(port int) []string {
+	if port < 1 || port > 65535 {
+		return nil
+	}
+	out := make([]string, 0, len(listenerPortOffsets))
+	for _, item := range listenerPortOffsets {
+		p := port + item.offset
+		if p > 65535 {
+			continue
+		}
+		out = append(out, fmt.Sprintf("%s://0.0.0.0:%d", item.scheme, p))
+	}
+	return out
+}
+
 // ParseListenerEndpoints 把 EasyTier 监听地址解析为传输层端点列表。
 //
 // 支持写法：

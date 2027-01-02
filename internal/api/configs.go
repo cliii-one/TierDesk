@@ -301,11 +301,14 @@ func (p configPayload) buildFormToml(name string, preview bool) (string, error) 
 	}
 	form := *p.Form
 	form.Name = name
+	// 表单不建模 [secure_mode]；从底稿识别凭证接入，避免 WireGuard 校验误报缺少网络密钥。
+	if p.BaseTOML != nil {
+		if base, err := easytier.FormFromToml(name, *p.BaseTOML); err == nil && base.CredentialMode {
+			form.CredentialMode = true
+		}
+	}
 	form.Normalize()
 	if err := easytier.EnsureWGPrivateKey(&form); err != nil {
-		return "", err
-	}
-	if err := easytier.EnsureSecurePrivateKey(&form); err != nil {
 		return "", err
 	}
 	if !preview {

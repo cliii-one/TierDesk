@@ -18,71 +18,49 @@
 
   /* ---------- 表单模型 ---------- */
   // flags 布尔开关分组：字段名与后端 FlagsForm 的 JSON 字段一致。
-  // 默认值与官方默认对齐（enableEncryption/enableIpv6/bindDevice 默认开启；延迟优先为应用默认开启）。
-  var FLAG_BOOL_DEFAULTS = { latencyFirst: true, enableEncryption: true, enableIpv6: true, bindDevice: true };
+  // 默认值原则：正向优化开关默认启用（延迟优先、多线程、私有模式、加密、IPv6、绑定网卡、KCP/QUIC 代理、UDP FEC），
+  // 限制/禁用类开关默认关闭，方便新手开箱即用；与后端 DefaultFormConfig 保持一致。
+  var FLAG_BOOL_DEFAULTS = {
+    latencyFirst: true, multiThread: true, privateMode: true, enableEncryption: true,
+    enableIpv6: true, bindDevice: true, enableKcpProxy: true, enableQuicProxy: true, enableUdpFec: true
+  };
   var FLAG_BOOL_GROUPS = [
     {
       title: '基础与协议',
       items: [
         { key: 'latencyFirst', label: '延迟优先', desc: '优先选择低延迟路径转发流量' },
-        { key: 'multiThread', label: '多线程', desc: '使用多线程运行时；更耗 CPU，ARM 低功耗设备建议保持关闭' },
-        { key: 'privateMode', label: '私有模式', desc: '拒绝网络名称或密钥不同的节点通过本节点握手与中转' },
-        { key: 'enableEncryption', label: '启用加密', desc: '对节点间通信加密（通信双方需保持一致）' },
-        { key: 'acceptDns', label: '魔法 DNS', desc: '允许用 <主机名>.et.net 访问其他节点；会修改系统 DNS，NAS 上请谨慎开启' },
-        { key: 'noTun', label: '不创建 TUN 设备（no-tun）', desc: '不创建虚拟网卡，适合无权限或仅被访问的场景；开启后本机无法主动访问其他节点' },
-        { key: 'enableIpv6', label: '启用 IPv6', desc: '允许使用 IPv6 地址与对端通信（官方默认开启）' },
-        { key: 'bindDevice', label: '绑定物理网卡', desc: '将连接器套接字绑定到物理设备，避免路由问题（官方默认开启）' },
-        { key: 'useSmoltcp', label: '启用 smoltcp 协议栈', desc: '为子网代理和 KCP 代理启用用户态 smoltcp 协议栈' },
+        { key: 'multiThread', label: '多线程', desc: '使用多线程运行时；更耗 CPU，低功耗设备可关闭' },
+        { key: 'privateMode', label: '私有模式', desc: '拒绝不同网络名称或密钥的节点经本节点握手与中转' },
+        { key: 'enableEncryption', label: '启用加密', desc: '加密节点间通信（双方需一致）' },
+        { key: 'acceptDns', label: '魔法 DNS', desc: '用 <主机名>.et.net 访问节点；会修改系统 DNS，谨慎开启' },
+        { key: 'noTun', label: '不创建 TUN 设备（no-tun）', desc: '不创建虚拟网卡，适合仅被访问的场景' },
+        { key: 'enableIpv6', label: '启用 IPv6', desc: '允许 IPv6 通信' },
+        { key: 'bindDevice', label: '绑定物理网卡', desc: '将出站连接绑定到物理网卡，避免路由冲突' },
         { key: 'enableExitNode', label: '允许作为出口节点', desc: '允许其他节点把全部流量转发到本节点出口' }
       ]
     },
     {
       title: 'P2P 与 NAT 穿透',
       items: [
-        { key: 'disableP2p', label: '禁用自动 P2P', desc: '不主动建立普通 P2P 连接，仍可与 need-p2p 节点建立连接' },
-        { key: 'p2pOnly', label: '仅 P2P 通信', desc: '只与已建立 P2P 直连的对端通信，不通过中继转发数据' },
-        { key: 'lazyP2p', label: '延迟建立 P2P', desc: '仅在实际流量需要某个对端时才尝试建立 P2P' },
-        { key: 'needP2p', label: '主动请求 P2P', desc: '即使对端启用 lazy-p2p，也主动与本节点建立 P2P' },
-        { key: 'disableUpnp', label: '禁用 UPnP', desc: '不尝试通过 UPnP 在路由器上映射端口' },
-        { key: 'disableTcpHolePunching', label: '禁用 TCP 打洞', desc: '关闭 TCP 方式的 NAT 打洞' },
-        { key: 'disableUdpHolePunching', label: '禁用 UDP 打洞', desc: '关闭 UDP 方式的 NAT 打洞' },
-        { key: 'disableSymHolePunching', label: '禁用对称 NAT 打洞', desc: '关闭针对对称型 NAT 的特殊 UDP 打洞' },
-        { key: 'enableUdpBroadcastRelay', label: '启用 UDP 广播中继', desc: '在虚拟网络内中继 UDP 广播流量' }
+        { key: 'disableP2p', label: '禁用自动 P2P', desc: '不主动建立普通 P2P（仍可与 need-p2p 节点直连）' },
+        { key: 'p2pOnly', label: '仅 P2P 通信', desc: '只与已建立 P2P 直连的对端通信' },
+        { key: 'lazyP2p', label: '延迟建立 P2P', desc: '仅在有流量需要时才尝试建立 P2P' },
+        { key: 'needP2p', label: '主动请求 P2P', desc: '即使对端启用 lazy-p2p，也主动建立 P2P' },
+        { key: 'disableUpnp', label: '禁用 UPnP', desc: '不通过 UPnP / NAT-PMP 映射端口' },
+        { key: 'disableTcpHolePunching', label: '禁用 TCP 打洞', desc: '关闭 TCP 打洞' },
+        { key: 'disableUdpHolePunching', label: '禁用 UDP 打洞', desc: '关闭 UDP 打洞' },
+        { key: 'disableSymHolePunching', label: '禁用对称 NAT 打洞', desc: '关闭对称型 NAT（NAT4）的特殊 UDP 打洞' }
       ]
     },
     {
-      title: '中继、代理与加速',
+      title: '代理与加速',
       items: [
-        { key: 'disableRelayData', label: '禁止转发数据', desc: '不转发其他节点的数据流量（仅保留控制/路由信息）' },
-        { key: 'relayAllPeerRPC', label: '转发全部对端 RPC', desc: '即使对端不在转发网络白名单内，也转发其 RPC 数据包' },
-        { key: 'preferPeerRelay', label: '优先对端中继', desc: '优先选择已中继到目标的对端，减少重复直连边' },
-        { key: 'enableRelayForeignNetworkKcp', label: '转发外网 KCP', desc: '作为共享节点时转发其他网络的 KCP 数据包' },
-        { key: 'enableRelayForeignNetworkQuic', label: '转发外网 QUIC', desc: '作为共享节点时转发其他网络的 QUIC 数据包' },
-        { key: 'proxyForwardBySystem', label: '系统内核转发子网代理', desc: '通过系统内核转发子网代理数据包，禁用内置 NAT' },
-        { key: 'enableKcpProxy', label: '启用 KCP 代理', desc: '用 KCP 代理 TCP 流，改善 UDP 丢包网络的延迟与吞吐' },
-        { key: 'disableKcpInput', label: '拒绝 KCP 入站', desc: '不允许其他节点使用 KCP 代理 TCP 流到本节点' },
-        { key: 'disableRelayKcp', label: '禁止转发 KCP', desc: '不转发其他节点的 KCP 数据包，减少流量消耗' },
-        { key: 'enableQuicProxy', label: '启用 QUIC 代理', desc: '用 QUIC 代理 TCP 流，改善 UDP 丢包网络的延迟与吞吐' },
-        { key: 'disableQuicInput', label: '拒绝 QUIC 入站', desc: '不允许其他节点使用 QUIC 代理 TCP 流到本节点' },
-        { key: 'disableRelayQuic', label: '禁止转发 QUIC', desc: '不转发其他节点的 QUIC 数据包' },
-        { key: 'enableUdpFec', label: '启用 UDP FEC', desc: '为 UDP 数据启用前向纠错，提升丢包环境下的可靠性' },
-        { key: 'enableUdpFecKcp', label: 'KCP 启用 UDP FEC', desc: '对 KCP 流量启用 UDP 前向纠错' },
-        { key: 'enableUdpFecQuic', label: 'QUIC 启用 UDP FEC', desc: '对 QUIC 流量启用 UDP 前向纠错' }
+        { key: 'enableKcpProxy', label: '启用 KCP 代理', desc: '用 KCP 代理 TCP 流，改善丢包网络的延迟与吞吐' },
+        { key: 'enableQuicProxy', label: '启用 QUIC 代理', desc: '用 QUIC 代理 TCP 流，改善丢包网络的延迟与吞吐' },
+        { key: 'enableUdpFec', label: '启用 UDP FEC', desc: '为 UDP 连接启用前向纠错（仅需一端开启）' }
       ]
     }
   ];
-  var FLAG_TEXT_DEFAULTS = {
-    defaultProtocol: 'tcp',
-    devName: '',
-    mtu: '',
-    relayNetworkWhitelist: '*',
-    dataCompressAlgo: 'None',
-    encryptionAlgorithm: 'aes-gcm',
-    foreignRelayBpsLimit: '',
-    multiThreadCount: '',
-    instanceRecvBpsLimit: '',
-    socketMark: ''
-  };
 
   function flagBoolKeys() {
     var keys = [];
@@ -95,7 +73,6 @@
   function defaultFlags() {
     var flags = {};
     flagBoolKeys().forEach(function (key) { flags[key] = !!FLAG_BOOL_DEFAULTS[key]; });
-    Object.keys(FLAG_TEXT_DEFAULTS).forEach(function (key) { flags[key] = FLAG_TEXT_DEFAULTS[key]; });
     return flags;
   }
 
@@ -104,35 +81,19 @@
       name: '',
       networkName: '',
       networkSecret: '',
-      credentialSecret: '',
       hostname: hostname || '',
-      instanceName: '',
-      netns: '',
       dhcp: true,
       dhcpCidr: '',
       ipv4: '',
       ipv6: '',
       dhcpv6: false,
       dhcpv6Cidr: '',
-      ipv6PublicAddrProvider: false,
-      ipv6PublicAddrAuto: false,
-      ipv6PublicAddrPrefix: '',
       peers: [],
       listeners: ['tcp://0.0.0.0:11010', 'udp://0.0.0.0:11010'],
-      mappedListeners: [],
       proxyNetworks: [],
-      exitNodes: [],
-      routes: [],
-      socks5Proxy: '',
       portForwards: [],
       flags: defaultFlags(),
-      wg: { enabled: false, listen: '0.0.0.0:11013', privateKey: '', clients: [], legacy: false },
-      secure: { enabled: false, localPrivateKey: '', localPublicKey: '' },
-      tcpWhitelist: [],
-      udpWhitelist: [],
-      stunServers: [],
-      tcpStunServers: [],
-      stunServersV6: []
+      wg: { enabled: false, listen: '0.0.0.0:11013', privateKey: '', clients: [], legacy: false }
     };
   }
 
@@ -143,43 +104,23 @@
       name: f.name || '',
       networkName: f.networkName || '',
       networkSecret: f.networkSecret || '',
-      credentialSecret: f.credentialSecret || '',
       hostname: f.hostname || '',
-      instanceName: f.instanceName || '',
-      netns: f.netns || '',
       dhcp: typeof f.dhcp === 'boolean' ? f.dhcp : true,
       dhcpCidr: f.dhcpCidr || '',
       ipv4: f.ipv4 || '',
       ipv6: f.ipv6 || '',
       dhcpv6: !!f.dhcpv6,
       dhcpv6Cidr: f.dhcpv6Cidr || '',
-      ipv6PublicAddrProvider: !!f.ipv6PublicAddrProvider,
-      ipv6PublicAddrAuto: !!f.ipv6PublicAddrAuto,
-      ipv6PublicAddrPrefix: f.ipv6PublicAddrPrefix || '',
       peers: Array.isArray(f.peers) ? f.peers.slice() : [],
       listeners: Array.isArray(f.listeners) ? f.listeners.slice() : [],
-      mappedListeners: Array.isArray(f.mappedListeners) ? f.mappedListeners.slice() : [],
       proxyNetworks: Array.isArray(f.proxyNetworks) ? f.proxyNetworks.slice() : [],
-      exitNodes: Array.isArray(f.exitNodes) ? f.exitNodes.slice() : [],
-      routes: Array.isArray(f.routes) ? f.routes.slice() : [],
-      socks5Proxy: f.socks5Proxy || '',
       portForwards: Array.isArray(f.portForwards) ? f.portForwards.map(function (x) { return { proto: x.proto || 'tcp', bindAddr: x.bindAddr || '', dstAddr: x.dstAddr || '', comment: x.comment || '' }; }) : [],
       flags: defaultFlags(),
-      wg: { enabled: false, listen: '', privateKey: '', clients: [], legacy: false },
-      secure: { enabled: false, localPrivateKey: '', localPublicKey: '' },
-      tcpWhitelist: Array.isArray(f.tcpWhitelist) ? f.tcpWhitelist.slice() : [],
-      udpWhitelist: Array.isArray(f.udpWhitelist) ? f.udpWhitelist.slice() : [],
-      stunServers: Array.isArray(f.stunServers) ? f.stunServers.slice() : [],
-      tcpStunServers: Array.isArray(f.tcpStunServers) ? f.tcpStunServers.slice() : [],
-      stunServersV6: Array.isArray(f.stunServersV6) ? f.stunServersV6.slice() : []
+      wg: { enabled: false, listen: '', privateKey: '', clients: [], legacy: false }
     };
     var fl = f.flags || {};
     flagBoolKeys().forEach(function (key) {
       out.flags[key] = typeof fl[key] === 'boolean' ? fl[key] : !!FLAG_BOOL_DEFAULTS[key];
-    });
-    Object.keys(FLAG_TEXT_DEFAULTS).forEach(function (key) {
-      var v = fl[key];
-      out.flags[key] = typeof v === 'string' ? v : v === undefined || v === null ? FLAG_TEXT_DEFAULTS[key] : String(v);
     });
     var wg = f.wg || {};
     out.wg = {
@@ -193,12 +134,6 @@
           })
         : [],
       legacy: !!wg.legacy
-    };
-    var sec = f.secure || {};
-    out.secure = {
-      enabled: !!sec.enabled,
-      localPrivateKey: sec.localPrivateKey || '',
-      localPublicKey: sec.localPublicKey || ''
     };
     return out;
   }
@@ -511,15 +446,40 @@
     return proto === 'port' ? addr : proto + '://' + addr;
   }
 
+  // 裸端口监听按官方端口偏移展开为显式 URL：TOML 的 listeners 只接受 URL（或 proto:port 简写），
+  // 纯端口号只在命令行 -l 有效，直接写入 TOML 会被内核拒绝。
+  var LISTENER_PORT_OFFSETS = [
+    { scheme: 'tcp', offset: 0 }, { scheme: 'udp', offset: 0 },
+    { scheme: 'wg', offset: 1 }, { scheme: 'ws', offset: 1 },
+    { scheme: 'quic', offset: 2 }, { scheme: 'wss', offset: 2 },
+    { scheme: 'faketcp', offset: 3 }
+  ];
+
+  function expandBarePortListener(port) {
+    var out = [];
+    LISTENER_PORT_OFFSETS.forEach(function (item) {
+      var p = port + item.offset;
+      if (p <= 65535) out.push(item.scheme + '://0.0.0.0:' + p);
+    });
+    return out;
+  }
+
   /** 收集表单里指定类型（peer/listener）的全部结构化行。 */
   function collectEndpoints(root, kind) {
-    return qsa('.ep-row[data-ep-kind="' + kind + '"]', root)
-      .map(function (row) {
-        var protoEl = qs('.ep-proto', row);
-        var addrEl = qs('.ep-addr', row);
-        return serializeEndpoint(protoEl ? protoEl.value : 'tcp', addrEl ? addrEl.value : '');
-      })
-      .filter(function (line) { return !!line; });
+    var out = [];
+    qsa('.ep-row[data-ep-kind="' + kind + '"]', root).forEach(function (row) {
+      var protoEl = qs('.ep-proto', row);
+      var addrEl = qs('.ep-addr', row);
+      var proto = protoEl ? protoEl.value : 'tcp';
+      var addr = addrEl ? String(addrEl.value || '').trim() : '';
+      if (!addr) return;
+      if (proto === 'port' && /^\d+$/.test(addr)) {
+        out = out.concat(expandBarePortListener(parseInt(addr, 10)));
+        return;
+      }
+      out.push(serializeEndpoint(proto, addr));
+    });
+    return out;
   }
 
   /** 收集子网代理行，还原为“源网段”或“源网段->目标网段”写法；空行丢弃。 */
@@ -603,24 +563,6 @@
     );
   }
 
-  /** 下拉字段；若当前值不在选项内则补一个选项，避免打开高级 TOML 后保存时被悄悄改值。 */
-  function selectField(field, label, value, options, hint) {
-    var current = value === undefined || value === null ? '' : String(value);
-    var opts = options.slice();
-    if (!opts.some(function (o) { return o.value === current; })) {
-      opts.unshift({ value: current, label: current || '默认' });
-    }
-    var html = opts.map(function (o) {
-      return '<option value="' + esc(o.value) + '"' + (o.value === current ? ' selected' : '') + '>' + esc(o.label) + '</option>';
-    }).join('');
-    return (
-      '<label class="field"><span class="field-label">' + esc(label) + '</span>' +
-      '<select class="select" data-field="' + field + '">' + html + '</select>' +
-      (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
-      '</label>'
-    );
-  }
-
   function detailsGroup(title, desc, inner, open) {
     return (
       '<details class="form-details"' + (open ? ' open' : '') + '>' +
@@ -630,7 +572,7 @@
     );
   }
 
-  /** 高级选项区：IPv6、高级网络、协议性能、安全模式与全部 flags 开关。 */
+  /** 高级选项区：IPv6/DHCPv6 与常用 flags 开关。 */
   function advancedFormHtml(form) {
     var flags = form.flags || {};
     var flagGroupsHtml = FLAG_BOOL_GROUPS.map(function (group, index) {
@@ -641,94 +583,17 @@
     }).join('');
 
     var ipv6Html =
-      '<div class="form-grid">' +
-      textField('ipv6', '虚拟 IPv6', form.ipv6, '例如 fd00::1/64', '可填写 IPv6 地址或带前缀的网段；留空不启用 IPv6 虚拟地址') +
-      '<div id="dhcpv6CidrField">' +
-      textField('dhcpv6Cidr', 'DHCPv6 自定义网段', form.dhcpv6Cidr, '例如 fd00:1234::/64', '留空使用内核默认网段') +
+      switchField('dhcpv6', '自动分配 IPv6（DHCPv6）', '自动分配虚拟 IPv6（默认 fd6b:8c2d:91e4::/64）；关闭后手动填写。', form.dhcpv6) +
+      '<div class="form-grid" id="dhcpv6CidrField">' +
+      textField('dhcpv6Cidr', 'DHCPv6 自定义网段（可选）', form.dhcpv6Cidr, '例如 fd00:1234::/64', '留空用默认网段；需在 fc00::/7 或 2000::/3 内，前缀不超过 /126') +
       '</div>' +
-      '</div>' +
-      switchField('dhcpv6', '自动分配 IPv6（DHCPv6）', '由内核自动分配虚拟 IPv6；关闭后使用上方手动填写的 IPv6', form.dhcpv6) +
-      switchField('ipv6PublicAddrProvider', '分配公网 IPv6 给其他节点', '本机提供公网 IPv6 前缀给同一网络的其他节点（仅 Linux）', form.ipv6PublicAddrProvider) +
-      switchField('ipv6PublicAddrAuto', '自动获取公网 IPv6', '从网络中对端获取公网 IPv6 地址', form.ipv6PublicAddrAuto) +
-      textField('ipv6PublicAddrPrefix', '公网 IPv6 前缀', form.ipv6PublicAddrPrefix, '例如 2001:db8:1234::/64', '仅提供方需要；留空由系统路由自动检测');
-
-    var networkHtml =
-      '<div class="form-grid">' +
-      textField('instanceName', '实例名称', form.instanceName, '留空使用配置名', '用于在同一台机器上标识此 VPN 节点') +
-      textField('netns', '网络命名空间（Linux）', form.netns, '例如 mynetns', '可选；将节点放入指定网络命名空间运行') +
-      textField('socks5Proxy', 'SOCKS5 代理', form.socks5Proxy, 'socks5://0.0.0.0:1080', '启用 SOCKS5 服务端，允许客户端访问虚拟网络；也可直接填端口如 1080') +
-      '</div>' +
-      '<div class="form-stack">' +
-      textareaField('mappedListeners', '映射监听地址（每行一个）', form.mappedListeners, 'tcp://1.2.3.4:11010', '手动指定监听器的公网地址，供其他节点连接') +
-      textareaField('exitNodes', '出口节点（每行一个 IP）', form.exitNodes, '10.0.0.1\nfd00::2', '转发全部流量的出口节点虚拟 IP，按列表顺序优先') +
-      textareaField('routes', '手动路由（每行一个 IPv4 网段）', form.routes, '192.168.0.0/16', '手动分配路由 CIDR，将禁用子网代理和从对端传播的 WireGuard 路由') +
-      '</div>';
-
-    var performanceHtml =
-      '<div class="form-grid">' +
-      selectField('flags.defaultProtocol', '默认连接协议', flags.defaultProtocol, [
-        { value: 'tcp', label: 'tcp' }, { value: 'udp', label: 'udp' }, { value: 'ws', label: 'ws' },
-        { value: 'wss', label: 'wss' }, { value: 'wg', label: 'wg' }, { value: 'quic', label: 'quic' },
-        { value: 'faketcp', label: 'faketcp' }
-      ], '连接对端节点时使用的默认协议') +
-      selectField('flags.dataCompressAlgo', '数据压缩算法', flags.dataCompressAlgo, [
-        { value: 'None', label: 'None（不压缩）' }, { value: 'Zstd', label: 'Zstd' }, { value: 'Lzo', label: 'Lzo' }
-      ], '节点间通信数据使用的压缩算法') +
-      selectField('flags.encryptionAlgorithm', '加密算法', flags.encryptionAlgorithm, [
-        { value: 'aes-gcm', label: 'aes-gcm（默认）' }, { value: 'aes-gcm-256', label: 'aes-gcm-256' },
-        { value: 'chacha20', label: 'chacha20' }, { value: 'xor', label: 'xor' },
-        { value: 'openssl-aes128-gcm', label: 'openssl-aes128-gcm' },
-        { value: 'openssl-aes256-gcm', label: 'openssl-aes256-gcm' },
-        { value: 'openssl-chacha20', label: 'openssl-chacha20' }
-      ], '节点间通信使用的加密算法') +
-      textField('flags.mtu', 'MTU', flags.mtu, '默认 1380（加密时 1360）', 'TUN 设备 MTU，留空使用内核默认值') +
-      textField('flags.devName', 'TUN 网卡名', flags.devName, '例如 tun0', '可选；仅允许字母、数字及 _ . -，最长 15 个字符') +
-      textField('flags.relayNetworkWhitelist', '中继网络白名单', flags.relayNetworkWhitelist, '* 表示全部', '仅转发白名单网络的流量，多个网络名用空格分隔') +
-      textField('flags.foreignRelayBpsLimit', '外网中继带宽限制（字节/秒）', flags.foreignRelayBpsLimit, '留空不限制', '限制转发其他网络流量的带宽') +
-      textField('flags.multiThreadCount', '多线程数量', flags.multiThreadCount, '默认 2', '仅多线程模式生效') +
-      textField('flags.instanceRecvBpsLimit', '实例接收带宽限制（字节/秒）', flags.instanceRecvBpsLimit, '留空不限制', '限制本实例接收流量的带宽') +
-      textField('flags.socketMark', 'Socket 标记（SO_MARK）', flags.socketMark, '留空不设置', 'Linux 出站套接字 fwmark，需要 CAP_NET_ADMIN，0 也是有效值') +
-      '</div>';
-
-    var securityHtml =
-      switchField('secure.enabled', '启用安全模式（Secure Mode）', '使用 Noise 安全握手与认证；启用后保存会自动生成 X25519 私钥', form.secure.enabled) +
-      '<div class="form-grid">' +
-      '<div class="field"><span class="field-label">安全模式私钥</span>' +
-      '<span class="input-row"><input class="input" data-field="secure.localPrivateKey" type="password" value="' +
-      esc(form.secure.localPrivateKey || '') +
-      '" placeholder="留空时保存自动生成" autocomplete="off" spellcheck="false" aria-label="安全模式私钥" />' +
-      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="toggle-secret" data-target="secure.localPrivateKey" aria-label="显示或隐藏安全模式私钥" data-tip="显示/隐藏">' +
-      icon('eye') +
-      '</button>' +
-      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="regen-secure-key" aria-label="生成安全模式私钥" data-tip="生成新的安全模式私钥">' +
-      icon('refresh') +
-      '</button></span>' +
-      '<span class="field-hint">X25519 私钥（base64，32 字节），随配置保存；留空启用时会自动生成。</span></div>' +
-      textField('secure.localPublicKey', '安全模式公钥（可选）', form.secure.localPublicKey, '留空由私钥自动推导', '如填写需与私钥匹配；一般留空即可') +
-      '<div class="field"><span class="field-label">临时凭证接入（credential_secret）</span>' +
-      '<span class="input-row"><input class="input" data-field="credentialSecret" type="password" value="' +
-      esc(form.credentialSecret || '') +
-      '" placeholder="可选；填写后不使用网络密钥" autocomplete="off" spellcheck="false" aria-label="临时凭证密钥" />' +
-      '<button type="button" class="btn btn--secondary btn--icon" data-form-action="toggle-secret" data-target="credentialSecret" aria-label="显示或隐藏临时凭证密钥" data-tip="显示/隐藏">' +
-      icon('eye') +
-      '</button></span>' +
-      '<span class="field-hint">用于不分发 network_secret 的临时节点接入，会自动启用安全模式；与网络密钥不能同时填写。</span></div>' +
-      '</div>' +
-      '<div class="form-stack">' +
-      textareaField('tcpWhitelist', 'TCP 端口白名单（每行一个）', form.tcpWhitelist, '80\n8000-9000', '只允许访问列出的 TCP 端口，支持单个端口或范围；留空不限制') +
-      textareaField('udpWhitelist', 'UDP 端口白名单（每行一个）', form.udpWhitelist, '53\n5000-6000', '只允许访问列出的 UDP 端口，支持单个端口或范围；留空不限制') +
-      textareaField('stunServers', '自定义 STUN 服务器（每行一个）', form.stunServers, 'stun.example.com:3478', '覆盖内置默认 UDP STUN 服务器列表；留空使用默认') +
-      textareaField('tcpStunServers', '自定义 TCP STUN 服务器（每行一个）', form.tcpStunServers, 'stun.example.com:3478', '覆盖 TCP STUN 服务器列表；留空沿用 stun_servers 或默认') +
-      textareaField('stunServersV6', '自定义 IPv6 STUN 服务器（每行一个）', form.stunServersV6, '[2001:db8::1]:3478', '覆盖 IPv6 STUN 服务器列表；留空使用默认') +
-      '<span class="field-hint">ACL、自定义 DNS、对端 peer_public_key、子网代理 allow 等复杂嵌套配置仍可在“高级 TOML”中编辑并原样保留。</span>' +
+      '<div class="form-grid" id="ipv6Field">' +
+      textField('ipv6', '虚拟 IPv6（可选）', form.ipv6, '例如 fd00::1/64', '如 fd00::1/64；留空不启用') +
       '</div>';
 
     return (
       flagGroupsHtml +
-      detailsGroup('IPv6 与公网地址', '虚拟 IPv6、DHCPv6 与公网 IPv6 地址分配', ipv6Html, false) +
-      detailsGroup('高级网络与路由', '实例名称、网络命名空间、映射监听、出口节点、手动路由与 SOCKS5', networkHtml, false) +
-      detailsGroup('协议与性能', '默认协议、MTU、加密/压缩算法与带宽限制', performanceHtml, false) +
-      detailsGroup('安全模式与接入控制', 'Secure Mode、临时凭证、端口白名单与 STUN 服务器', securityHtml, false)
+      detailsGroup('IPv6 与 DHCPv6', '虚拟 IPv6 与 DHCPv6 自动分配', ipv6Html, false)
     );
   }
 
@@ -740,7 +605,7 @@
     var legacyAlert = form.wg.legacy
       ? '<div class="alert alert--warning" style="margin-bottom:12px">' +
         icon('alert') +
-        '<span>检测到旧版 WireGuard 门户格式（client_cidr），v2.7 内核已不支持。保存后会升级为新格式，请确认下方客户端列表并填写网络密钥。</span></div>'
+        '<span>检测到旧版 WireGuard 门户格式（client_cidr），v2.7 已不支持；保存会升级为新格式，请确认客户端列表与网络密钥。</span></div>'
       : '';
     return (
       '<section class="form-section"><h3 class="form-section-title">' +
@@ -758,30 +623,30 @@
       '<label class="field field--full"><span class="field-label">网络密钥</span>' +
       '<span class="input-row"><input class="input" data-field="networkSecret" type="password" value="' +
       esc(form.networkSecret) +
-      '" placeholder="所有节点需一致；启用 WireGuard 接入时必填" autocomplete="new-password" spellcheck="false" />' +
+      '" placeholder="所有节点需一致" autocomplete="new-password" spellcheck="false" />' +
       '<button type="button" class="btn btn--secondary btn--icon" data-form-action="toggle-secret" data-target="networkSecret" aria-label="显示或隐藏网络密钥" data-tip="显示/隐藏">' +
       icon('eye') +
       '</button></span>' +
-      '<span class="field-hint">同一虚拟网络的节点必须填写相同的网络名称与密钥。</span></label>' +
+      '<span class="field-hint">同一网络需填写相同的网络名称与密钥。</span></label>' +
       '</div></section>' +
 
       '<section class="form-section"><h3 class="form-section-title">' +
       icon('globe') +
       '<span>网络连接</span></h3>' +
       '<div class="switch-row"><div class="switch-text"><div class="switch-title">自动分配虚拟 IP（DHCP）</div>' +
-      '<div class="switch-desc">由内核自动分配虚拟 IP（默认 10.126.126.0/24 网段）；关闭后需手动填写虚拟 IPv4。</div></div>' +
+      '<div class="switch-desc">自动分配虚拟 IP（默认 10.126.126.0/24）；关闭后手动填写 IPv4。</div></div>' +
       '<label class="switch"><input type="checkbox" data-field="dhcp" ' +
       (form.dhcp ? 'checked ' : '') +
       'aria-label="自动分配虚拟 IP（DHCP）" /><span class="slider"></span></label></div>' +
       '<div class="form-grid" id="dhcpCidrField" style="margin-top:12px">' +
-      textField('dhcpCidr', 'DHCP 自定义网段（可选）', form.dhcpCidr, '例如 10.126.126.0/24', '留空使用内核默认网段（10.126.126.0/24）；可填写自定义 IPv4 网段') +
+      textField('dhcpCidr', 'DHCP 自定义网段（可选）', form.dhcpCidr, '例如 10.126.126.0/24', '留空用默认网段；自定义需为网段地址，前缀不超过 /30') +
       '</div>' +
       '<div class="form-grid" id="ipv4Field" style="margin-top:12px">' +
       '<label class="field field--full"><span class="field-label">虚拟 IPv4 <span class="req">*</span></span>' +
       '<input class="input" data-field="ipv4" type="text" value="' +
       esc(form.ipv4) +
       '" placeholder="例如 10.126.126.1/24" autocomplete="off" spellcheck="false" />' +
-      '<span class="field-hint">手动模式需带前缀长度（如 /24）；开启 DHCP 时由内核自动分配，无需填写。</span></label>' +
+      '<span class="field-hint">如 10.126.126.1/24（可省略前缀）；开启 DHCP 时自动分配。</span></label>' +
       '</div>' +
       '<div class="form-stack" style="margin-top:12px">' +
       '<div class="field"><div class="field-label-row"><label class="field-label">对端节点</label>' +
@@ -789,7 +654,7 @@
       icon('plus') +
       '<span>添加对端节点</span></button></div>' +
       '<div id="peerRows" class="ep-list">' + peerRowsHtml + '</div>' +
-      '<span class="field-hint">先选协议再填地址：连接协议支持 tcp/udp/ws/wss/wg/quic/faketcp/derp；也可选 http/https/txt/srv 发现地址自动解析真实地址。</span></div>' +
+      '<span class="field-hint">使用 DERP 中继需网络名 3-64 字符、密钥至少 16 字节。</span></div>' +
       '<div class="field"><div class="field-label-row"><label class="field-label">监听地址</label>' +
       '<span class="ep-actions">' +
       '<button type="button" class="btn btn--ghost btn--sm" data-form-action="free-port">' +
@@ -799,19 +664,19 @@
       icon('plus') +
       '<span>添加监听地址</span></button></span></div>' +
       '<div id="listenerRows" class="ep-list">' + listenerRowsHtml + '</div>' +
-      '<span class="field-hint">本机对外监听地址，默认 tcp/udp 的 0.0.0.0:11010；支持 tcp/udp/ws/wss/wg/quic/faketcp/ring 等协议。若 11010 被其他 EasyTier 应用占用，可点“使用空闲端口”自动填入。</span></div>' +
+      '<span class="field-hint">默认 tcp/udp 0.0.0.0:11010；支持协议:端口（如 wg:11011）或纯端口（如 11010，自动展开）；端口被占用可点“使用空闲端口”。</span></div>' +
       '<div class="field"><div class="field-label-row"><label class="field-label">子网代理</label>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-form-action="add-proxy">' +
       icon('plus') +
       '<span>添加子网代理</span></button></div>' +
       '<div id="proxyRows">' + proxyRowsHtml + '</div>' +
-      '<span class="field-hint">让其他节点访问本机所在的局域网段（如家里的 NAS 网段）。映射网段可选：填写后把源网段映射为目标网段（如把 10.0.0.0/24 映射为 10.8.0.0/24）。</span></div>' +
+      '<span class="field-hint">让其他节点访问本机局域网段；映射网段可选（如 10.0.0.0/24 映射为 10.8.0.0/24）。</span></div>' +
       '<div class="field"><div class="field-label-row"><label class="field-label">端口转发</label>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-form-action="add-forward">' +
       icon('plus') +
       '<span>添加转发规则</span></button></div>' +
       '<div id="pfRows">' + (form.portForwards || []).map(portForwardRowHtml).join('') + '</div>' +
-      '<span class="field-hint">把本机端口转发到虚拟网内其他设备的服务（如把本机 5666 转到 NAS 的 10.10.100.1:5666）；备注仅用于标记用途。修改后需重启网络生效。</span></div>' +
+      '<span class="field-hint">把本机端口转发到虚拟网内设备；地址需为 IP:端口（不支持域名）；修改后需重启。</span></div>' +
       '</div></section>' +
 
       '<section class="form-section"><h3 class="form-section-title">' +
@@ -819,7 +684,7 @@
       '<span>WireGuard 接入</span></h3>' +
       legacyAlert +
       '<div class="switch-row"><div class="switch-text"><div class="switch-title">启用 WireGuard 客户端接入</div>' +
-      '<div class="switch-desc">让手机、电脑用 WireGuard 客户端接入 EasyTier 虚拟网络；启用前必须先填写网络密钥，保存时会自动生成服务器私钥。</div></div>' +
+      '<div class="switch-desc">让手机、电脑用 WireGuard 接入；需先填写网络密钥，保存时自动生成服务器私钥。</div></div>' +
       '<label class="switch"><input type="checkbox" data-field="wg.enabled" ' +
       (form.wg.enabled ? 'checked ' : '') +
       'aria-label="启用 WireGuard 客户端接入" /><span class="slider"></span></label></div>' +
@@ -829,7 +694,7 @@
       '<input class="input" data-field="wg.listen" type="text" value="' +
       esc(form.wg.listen) +
       '" placeholder="0.0.0.0:11013" autocomplete="off" spellcheck="false" />' +
-      '<span class="field-hint">WireGuard 服务端监听地址，默认 UDP 11013。</span></label>' +
+      '<span class="field-hint">监听地址（IP:端口），默认 UDP 11013。</span></label>' +
       '<div class="field"><span class="field-label">服务器私钥</span>' +
       '<span class="input-row">' +
       '<input class="input" data-field="wg.privateKey" type="password" value="' +
@@ -844,7 +709,7 @@
       '<button type="button" class="btn btn--secondary btn--icon" data-form-action="regen-key" aria-label="重新生成私钥" data-tip="重新生成私钥">' +
       icon('refresh') +
       '</button></span>' +
-      '<span class="field-hint">私钥随配置保存；重新生成后已导入的客户端配置将全部失效，需要重新导出。</span></div>' +
+      '<span class="field-hint">重新生成后，已导入的客户端需重新导出。</span></div>' +
       '</div>' +
       '<div class="field"><div class="field-label-row"><label class="field-label">客户端列表</label>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-form-action="add-client">' +
@@ -853,7 +718,7 @@
       '<div id="wgClientRows">' +
       clientsHtml +
       '</div>' +
-      '<span class="field-hint">每个客户端需要唯一名称与虚拟 IP（带前缀，例如 10.14.14.2/24、10.14.14.3/24）。保存并启动后，在“WireGuard”页查看状态、导出配置与二维码。</span></div>' +
+      '<span class="field-hint">名称需唯一（字母、数字或 -，最长 63 字符，首尾为字母数字）；虚拟 IP 如 10.14.14.2/24。启动后在“WireGuard”页导出配置与二维码。</span></div>' +
       '</div></section>' +
 
       '<section class="form-section"><h3 class="form-section-title">' +
@@ -901,32 +766,22 @@
       });
     var flags = {};
     flagBoolKeys().forEach(function (key) { flags[key] = checked('flags.' + key); });
-    Object.keys(FLAG_TEXT_DEFAULTS).forEach(function (key) { flags[key] = val('flags.' + key).trim(); });
     return {
       name: nameInput ? nameInput.value.trim() : '',
       networkName: val('networkName').trim(),
       networkSecret: val('networkSecret'),
-      credentialSecret: val('credentialSecret').trim(),
       hostname: val('hostname').trim(),
-      instanceName: val('instanceName').trim(),
-      netns: val('netns').trim(),
       dhcp: checked('dhcp'),
       dhcpCidr: checked('dhcp') ? val('dhcpCidr').trim() : '',
       // 开启 DHCP 时虚拟 IPv4 由内核分配，不提交隐藏输入框里的残留值（DOM 中保留，切回手动模式可继续用）
       ipv4: checked('dhcp') ? '' : val('ipv4').trim(),
-      ipv6: val('ipv6').trim(),
       dhcpv6: checked('dhcpv6'),
       dhcpv6Cidr: checked('dhcpv6') ? val('dhcpv6Cidr').trim() : '',
-      ipv6PublicAddrProvider: checked('ipv6PublicAddrProvider'),
-      ipv6PublicAddrAuto: checked('ipv6PublicAddrAuto'),
-      ipv6PublicAddrPrefix: val('ipv6PublicAddrPrefix').trim(),
+      // 开启 DHCPv6 时虚拟 IPv6 由内核自动分配，同样不提交隐藏输入框里的残留值
+      ipv6: checked('dhcpv6') ? '' : val('ipv6').trim(),
       peers: collectEndpoints(root, 'peer'),
       listeners: collectEndpoints(root, 'listener'),
-      mappedListeners: ET.fmt.splitLines(val('mappedListeners')),
       proxyNetworks: collectProxies(root),
-      exitNodes: ET.fmt.splitLines(val('exitNodes')),
-      routes: ET.fmt.splitLines(val('routes')),
-      socks5Proxy: val('socks5Proxy').trim(),
       portForwards: qsa('.pf-row', root)
         .map(function (row) {
           return {
@@ -944,17 +799,7 @@
         privateKey: val('wg.privateKey').trim(),
         clients: clients,
         legacy: false
-      },
-      secure: {
-        enabled: checked('secure.enabled'),
-        localPrivateKey: val('secure.localPrivateKey').trim(),
-        localPublicKey: val('secure.localPublicKey').trim()
-      },
-      tcpWhitelist: ET.fmt.splitLines(val('tcpWhitelist')),
-      udpWhitelist: ET.fmt.splitLines(val('udpWhitelist')),
-      stunServers: ET.fmt.splitLines(val('stunServers')),
-      tcpStunServers: ET.fmt.splitLines(val('tcpStunServers')),
-      stunServersV6: ET.fmt.splitLines(val('stunServersV6'))
+      }
     };
   }
 
@@ -970,8 +815,15 @@
       if (dhcpCidrField) dhcpCidrField.hidden = !dhcpEl.checked;
     }
     var dhcpv6El = root.querySelector('[data-field="dhcpv6"]');
-    var dhcpv6CidrField = root.querySelector('#dhcpv6CidrField');
-    if (dhcpv6El && dhcpv6CidrField) dhcpv6CidrField.hidden = !dhcpv6El.checked;
+    var ipv6El = root.querySelector('[data-field="ipv6"]');
+    if (dhcpv6El && ipv6El) {
+      // 开启 DHCPv6 时整块隐藏虚拟 IPv6（由内核自动分配），关闭时显示手动填写；隐藏不清空已填内容
+      ipv6El.disabled = dhcpv6El.checked;
+      var ipv6Field = root.querySelector('#ipv6Field');
+      if (ipv6Field) ipv6Field.hidden = dhcpv6El.checked;
+      var dhcpv6CidrField = root.querySelector('#dhcpv6CidrField');
+      if (dhcpv6CidrField) dhcpv6CidrField.hidden = !dhcpv6El.checked;
+    }
     var wgEnabled = root.querySelector('[data-field="wg.enabled"]');
     var wgFields = root.querySelector('#wgFields');
     if (wgEnabled && wgFields) {
@@ -1029,7 +881,7 @@
     var root = document.getElementById('configsRoot');
     if (!root) return;
     // 页面副标题统一提示“点击卡片可预览”，卡片内不再放重复的预览按钮。
-    var pageSub = '保存多个网络配置，同一时刻只运行一个；点击卡片预览完整配置';
+    var pageSub = '同一时刻只运行一个配置；点击卡片预览完整配置';
     if (!state.configsLoaded) {
       root.innerHTML =
         '<div class="page-head"><div><h1>配置</h1><p class="page-sub">' + pageSub + '</p></div></div>' +
@@ -1064,7 +916,7 @@
         '<section class="card"><div class="empty">' +
         ET.emptyArt('config') +
         '<div class="empty-title">还没有配置</div>' +
-        '<div class="empty-desc">新建一个网络配置：填写网络名称与密钥，选择共享节点或对端地址，就能让这台 NAS 加入虚拟网络；也可以开启 WireGuard 接入让手机随时连回来。</div>' +
+        '<div class="empty-desc">新建配置：填写网络名称与密钥，添加共享节点或对端地址即可组网；也可开启 WireGuard 接入让手机连回来。</div>' +
         '<div class="empty-actions"><button type="button" class="btn btn--primary" data-cfg-action="new-config">' +
         icon('plus') +
         '<span>新建第一个配置</span></button>' +
@@ -1197,7 +1049,7 @@
       (running
         ? '<div class="alert alert--warning" style="margin-bottom:12px">' +
           icon('alert') +
-          '<span>此配置正在运行：保存后会校验并重启网络使新配置生效，网络会短暂中断；如果新配置校验或启动失败，会自动恢复原配置并重新启动原网络。</span></div>'
+          '<span>此配置正在运行：保存后会校验并重启网络（短暂中断）；失败时自动恢复原配置。</span></div>'
         : '') +
       '<div class="form-grid" style="margin-bottom:14px">' +
       '<label class="field field--full"><span class="field-label">配置名 <span class="req">*</span></span>' +
@@ -1207,7 +1059,7 @@
       (isEdit ? 'disabled' : '') +
       ' />' +
       '<span class="field-hint">' +
-      (isEdit ? '配置名不可修改' : '仅允许字母、数字及 . _ -，最长 64 个字符；保存后生成同名 TOML 文件') +
+      (isEdit ? '配置名不可修改' : '仅字母、数字及 . _ -，最长 64 个字符') +
       '</span></label></div>' +
       '<div class="modal-tabs-row"><div class="segmented" role="group" aria-label="编辑模式">' +
       '<button type="button" data-mode="form" aria-pressed="true">表单</button>' +
@@ -1217,7 +1069,7 @@
       configFormHtml(form) +
       '</div>' +
       '<div id="cfgTomlPane" hidden><textarea id="cfgToml" class="textarea toml-editor" spellcheck="false" aria-label="高级 TOML 配置"></textarea>' +
-      '<p class="field-hint" style="margin-top:8px">直接编辑完整 TOML，保存前会校验语法；切回“表单”时会尝试解析当前 TOML 内容。</p></div>';
+      '<p class="field-hint" style="margin-top:8px">直接编辑完整 TOML；切回表单会尝试解析当前内容。</p></div>';
 
     // 右上角 X 已可关闭弹窗，不再重复放“取消”按钮
     var footer = document.createElement('div');
@@ -1510,27 +1362,7 @@
                 toggle.innerHTML = icon('eye-off');
                 toggle.setAttribute('aria-label', '隐藏内容');
               }
-              ET.toast('已生成新的服务器私钥（保存后生效，已导入的客户端需重新导出）', 'success');
-            } catch (e) {
-              ET.toast(e.message || '生成密钥失败', 'error');
-            } finally {
-              actBtn.disabled = false;
-            }
-          } else if (action === 'regen-secure-key') {
-            actBtn.disabled = true;
-            try {
-              var secData = await ET.api('api/wg/keygen', { method: 'POST' });
-              var secKeyEl = body.querySelector('[data-field="secure.localPrivateKey"]');
-              if (secKeyEl) {
-                secKeyEl.value = (secData && secData.privateKey) || '';
-                secKeyEl.type = 'text';
-              }
-              var secToggle = body.querySelector('[data-form-action="toggle-secret"][data-target="secure.localPrivateKey"]');
-              if (secToggle) {
-                secToggle.innerHTML = icon('eye-off');
-                secToggle.setAttribute('aria-label', '隐藏内容');
-              }
-              ET.toast('已生成新的安全模式私钥（保存后生效）', 'success');
+              ET.toast('已生成新私钥（保存后生效，客户端需重新导出）', 'success');
             } catch (e) {
               ET.toast(e.message || '生成密钥失败', 'error');
             } finally {
@@ -1575,7 +1407,7 @@
     var toml = detail && typeof detail.toml === 'string' ? detail.toml : '';
     var body = document.createElement('div');
     body.innerHTML =
-      '<p class="field-hint" style="margin-bottom:10px">只读预览，不会修改配置或影响正在运行的网络；如需修改请使用「编辑」。</p>' +
+      '<p class="field-hint" style="margin-bottom:10px">只读预览，不会修改配置；如需修改请使用「编辑」。</p>' +
       '<pre class="toml-preview" tabindex="0" aria-label="配置 TOML 预览"></pre>';
     body.querySelector('.toml-preview').textContent = toml || '（空配置）';
     var footer = document.createElement('div');
