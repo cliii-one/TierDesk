@@ -3540,10 +3540,11 @@ input[type="password"]::-ms-clear {
   flex-wrap: wrap;
 }
 
+/* 检测更新：图标按钮（无文字），悬停有提示，检测中图标旋转 */
 .about-update-btn {
-  min-height: 30px;
-  padding: 0 10px;
-  font-size: 12px;
+  flex: none;
+  width: 30px;
+  height: 30px;
   border-radius: 9px;
   background: var(--primary-soft);
   color: var(--primary-ink);
@@ -3555,9 +3556,29 @@ input[type="password"]::-ms-clear {
   color: var(--primary-ink);
 }
 
+.about-update-btn:disabled {
+  opacity: 0.75;
+}
+
 .about-update-btn .ic {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
+}
+
+.about-update-btn.is-busy .ic {
+  animation: about-update-spin 0.9s linear infinite;
+}
+
+@keyframes about-update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-update-btn.is-busy .ic {
+    animation: none;
+  }
 }
 
 .about-mono {

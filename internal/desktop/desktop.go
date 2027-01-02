@@ -22,6 +22,10 @@ type Options struct {
 	Height int
 	// DataPath WebView2 用户数据目录，避免写入程序目录或系统默认位置。
 	DataPath string
+	// MinimizeToTray 点击窗口关闭按钮时隐藏到系统托盘而不是退出程序（仅 Windows 有效）。
+	MinimizeToTray bool
+	// OnMinimized 窗口最小化到托盘时回调（用于弹出托盘提示）。
+	OnMinimized func()
 }
 
 // Run 打开原生应用窗口并阻塞，直到窗口被关闭。

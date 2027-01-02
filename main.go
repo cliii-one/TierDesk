@@ -207,7 +207,8 @@ func main() {
 			openBrowser(pageURL)
 		} else {
 			windowDone = make(chan struct{})
-			go runDesktopWindow(pageURL, dataDir, windowDone)
+			// 托盘可用时：点击窗口关闭按钮（X）最小化到右下角托盘，托盘菜单“退出”才真正退出。
+			go runDesktopWindow(pageURL, dataDir, tray.Ready(), tray.NotifyMinimized, windowDone)
 		}
 	}
 
@@ -248,13 +249,16 @@ func main() {
 }
 
 // runDesktopWindow 打开原生应用窗口。
-// 窗口被用户关闭后关闭 windowDone，通知主程序进入退出流程；
+// Windows 下托盘可用时，点击窗口关闭按钮会最小化到托盘，只有托盘“退出”才真正关闭窗口；
+// 窗口真正关闭后关闭 windowDone，通知主程序进入退出流程；
 // 原生窗口不可用（如未安装 WebView2 Runtime）时回退到系统浏览器，并保持服务继续运行。
-func runDesktopWindow(pageURL, dataDir string, windowDone chan struct{}) {
+func runDesktopWindow(pageURL, dataDir string, minimizeToTray bool, onMinimized func(), windowDone chan struct{}) {
 	err := desktop.Run(desktop.Options{
-		URL:      pageURL,
-		Title:    "TierDesk",
-		DataPath: filepath.Join(dataDir, "webview2"),
+		URL:            pageURL,
+		Title:          "TierDesk",
+		DataPath:       filepath.Join(dataDir, "webview2"),
+		MinimizeToTray: minimizeToTray,
+		OnMinimized:    onMinimized,
 	})
 	if err == nil {
 		close(windowDone)

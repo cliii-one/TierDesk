@@ -1077,6 +1077,17 @@
     });
   }
 
+  // 重新读取应用/内核元信息并刷新顶栏与关于页（内核在线更新后可立即更新右上角版本号）。
+  async function refreshMeta() {
+    try {
+      state.meta = await ET.api('api/meta');
+    } catch (e) {
+      return;
+    }
+    renderHeader();
+    if (window.About) window.About.render();
+  }
+
   /* ================= 启动装配 ================= */
 
   async function boot() {
@@ -1099,6 +1110,7 @@
 
   // 暴露给 wg.js / config.js 使用的动作
   ET.switchTab = switchTab;
+  ET.refreshMeta = refreshMeta;
   ET.refreshStatus = refreshStatus;
   ET.loadConfigs = loadConfigs;
   ET.startConfig = startConfig;

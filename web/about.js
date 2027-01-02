@@ -77,12 +77,17 @@
     );
   }
 
+  // 检测更新按钮：仅显示图标，悬停与读屏说明用途；检测中图标旋转并禁用。
   function updateButton(kind) {
     var busy = !!checking[kind];
+    var label = kind === 'core' ? '检测内核更新' : '检测应用更新';
     return (
-      '<button type="button" class="btn btn--ghost btn--sm about-update-btn" data-about-action="check-' + kind + '"' +
+      '<button type="button" class="icon-btn about-update-btn' + (busy ? ' is-busy' : '') + '"' +
+      ' data-about-action="check-' + kind + '"' +
+      ' aria-label="' + label + '"' +
+      ' data-tip="' + (busy ? '正在检测更新…' : label) + '"' +
       (busy ? ' disabled' : '') + '>' +
-      ET.icon('refresh') + '<span>' + (busy ? '检测中…' : '检测更新') + '</span></button>'
+      ET.icon('refresh') + '</button>'
     );
   }
 
@@ -95,15 +100,11 @@
     return Math.round(n) + ' B';
   }
 
-  // 精简内核版本展示：2.7.2-2d5d1c9e-20261223 → 2.7.2-20261223（去掉中间的提交哈希）。
+  // 精简内核版本展示：2.7.2-2d5d1c9e-20261223 → 2.7.2-20261223（与顶栏共用同一格式化逻辑）。
   function shortCoreVersion(v) {
     var s = String(v || '').trim();
     if (!s) return '—';
-    var parts = s.split('-');
-    if (parts.length >= 3 && /^\d{8}$/.test(parts[parts.length - 1])) {
-      return parts[0] + '-' + parts[parts.length - 1];
-    }
-    return s;
+    return ET.fmt && ET.fmt.shortCore ? ET.fmt.shortCore(s) : s;
   }
 
   // 当前环境是否支持应用内更新（飞牛 fnOS 与 Windows 为 true）。
@@ -298,6 +299,9 @@
           if (st.stage === 'done') {
             // 内核更新不重启管理器，直接以 done 作为完成信号；应用更新则由 checkVersion 确认重启成功
             if (isCore) {
+              // 先更新内存中的内核版本并刷新顶栏/关于页，再展示完成并刷新页面
+              if (st.currentVersion && ET.state.meta) ET.state.meta.coreVersion = st.currentVersion;
+              if (ET.refreshMeta) ET.refreshMeta();
               succeed();
               return;
             }

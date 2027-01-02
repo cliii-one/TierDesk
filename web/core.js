@@ -560,10 +560,16 @@
       }
       return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     },
-    /** 内核版本只保留大版本号（如 2.7.2-2d5d1c9e-20261223 → 2.7.2）。 */
+    /** 内核版本精简显示：2.7.2-2d5d1c9e-20261223 → 2.7.2-20261223；其他格式回退保留主版本号。 */
     shortCore: function (value) {
-      var m = String(value === null || value === undefined ? '' : value).match(/(\d+\.\d+\.\d+)/);
-      return m ? m[1] : String(value || '');
+      var s = String(value === null || value === undefined ? '' : value).trim();
+      if (!s) return '';
+      var parts = s.split('-');
+      if (parts.length >= 3 && /^\d{8}$/.test(parts[parts.length - 1])) {
+        return parts[0] + '-' + parts[parts.length - 1];
+      }
+      var m = s.match(/(\d+\.\d+\.\d+)/);
+      return m ? m[1] : s;
     },
     /**
      * 是否为 EasyTier 公共共享节点（主机名以 PublicServer_ 开头）。

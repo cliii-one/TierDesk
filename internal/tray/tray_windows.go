@@ -27,10 +27,13 @@ const (
 	wmLButtonDblClk  = 0x0203
 	wmRButtonUp      = 0x0205
 	nimAdd           = 0x0000
+	nimModify        = 0x0001
 	nimDelete        = 0x0002
 	nifMessage       = 0x0001
 	nifIcon          = 0x0002
 	nifTip           = 0x0004
+	nifInfo          = 0x0010
+	niifInfo         = 0x00000001
 	mfString         = 0x0000
 	tpmRightButton   = 0x0002
 	tpmBottomAligned = 0x0020
@@ -130,6 +133,8 @@ var (
 	mu       sync.Mutex
 	opts     Options
 	started  bool
+	ready    bool
+	readyCh  chan struct{}
 	trayHwnd uintptr
 	done     chan struct{}
 )
@@ -144,8 +149,23 @@ func Start(options Options) {
 	started = true
 	opts = options
 	done = make(chan struct{})
+	readyCh = make(chan struct{})
+	ready = false
+	rc := readyCh
 	mu.Unlock()
 	go run()
+	// 等待托盘图标创建完成（通常只需几毫秒），让调用方据此决定是否启用“关闭最小化到托盘”。
+	select {
+	case <-rc:
+	case <-time.After(2 * time.Second):
+	}
+}
+
+// Ready 返回托盘图标是否已成功创建。
+func Ready() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return started && ready
 }
 
 // Stop 请求托盘退出并等待消息循环结束。
@@ -209,8 +229,17 @@ func run() {
 	)
 	mu.Lock()
 	trayHwnd = hwnd
+	ready = hwnd != 0
+	rc := readyCh
 	onQuit := opts.OnQuit
 	mu.Unlock()
+	if rc != nil {
+		select {
+		case <-rc:
+		default:
+			close(rc)
+		}
+	}
 	if hwnd == 0 {
 		// 创建托盘窗口失败：不触发 OnQuit，主程序继续以无托盘方式运行。
 		return
@@ -294,6 +323,27 @@ func showTrayMenu(hwnd uintptr) {
 	_, _, _ = procTrackPopupMenu.Call(hmenu, tpmRightButton|tpmBottomAligned, uintptr(pt.X), uintptr(pt.Y), 0, hwnd, 0)
 	// 让菜单在点击外部时正确关闭。
 	_, _, _ = procPostMessageW.Call(hwnd, wmNull, 0, 0)
+}
+
+// NotifyMinimized 弹出托盘气泡提示：窗口已最小化到托盘，右键托盘图标可退出。
+func NotifyMinimized() {
+	mu.Lock()
+	hwnd := trayHwnd
+	ok := started && ready && hwnd != 0
+	mu.Unlock()
+	if !ok {
+		return
+	}
+	nid := notifyIconDataW{
+		CbSize:      uint32(unsafe.Sizeof(notifyIconDataW{})),
+		HWnd:        hwnd,
+		UID:         1,
+		UFlags:      nifInfo,
+		DwInfoFlags: niifInfo,
+	}
+	copyUTF16(nid.SzInfoTitle[:], "TierDesk")
+	copyUTF16(nid.SzInfo[:], "TierDesk 已最小化到托盘，右键托盘图标可退出")
+	_, _, _ = procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
 }
 
 // openTray 点击托盘图标/菜单「打开 TierDesk」时回调主程序（聚焦窗口或打开页面）。

@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 
@@ -22,23 +23,96 @@ var (
 
 // Win32 窗口操作常量。
 const (
-	swRestore = 9
-	swShow    = 5
-	wmClose   = 0x0010
+	swHide            = 0
+	swShow            = 5
+	swRestore         = 9
+	wmClose           = 0x0010
+	wmQueryEndSession = 0x0011
+	wmEndSession      = 0x0016
+	// GWLP_WNDPROC：窗口过程指针在窗口扩展内存中的索引（64 位下为 -4）。
+	gwlpWndProc = ^uintptr(3)
 	// MessageBoxW 标志：确定按钮 + 信息图标。
 	mbOK          = 0x00000000
 	mbIconWarning = 0x00000030
 )
 
 var (
-	user32Desktop     = syscall.NewLazyDLL("user32.dll")
-	procShowWindow    = user32Desktop.NewProc("ShowWindow")
-	procSetForeground = user32Desktop.NewProc("SetForegroundWindow")
-	procPostMessageW  = user32Desktop.NewProc("PostMessageW")
-	procMessageBoxW   = user32Desktop.NewProc("MessageBoxW")
-	procFindWindowW   = user32Desktop.NewProc("FindWindowW")
-	procSwitchToThis  = user32Desktop.NewProc("SwitchToThisWindow")
+	user32Desktop         = syscall.NewLazyDLL("user32.dll")
+	procShowWindow        = user32Desktop.NewProc("ShowWindow")
+	procSetForeground     = user32Desktop.NewProc("SetForegroundWindow")
+	procPostMessageW      = user32Desktop.NewProc("PostMessageW")
+	procMessageBoxW       = user32Desktop.NewProc("MessageBoxW")
+	procFindWindowW       = user32Desktop.NewProc("FindWindowW")
+	procSwitchToThis      = user32Desktop.NewProc("SwitchToThisWindow")
+	procSetWindowLongPtrW = user32Desktop.NewProc("SetWindowLongPtrW")
+	procGetWindowLongPtrW = user32Desktop.NewProc("GetWindowLongPtrW")
+	procCallWindowProcW   = user32Desktop.NewProc("CallWindowProcW")
+	procDefWindowProcW    = user32Desktop.NewProc("DefWindowProcW")
 )
+
+// 窗口子类化相关状态：
+// 点击窗口 X 时默认隐藏到托盘（最小化到右下角），只有托盘菜单“退出”或系统关机才真正关闭。
+var (
+	origWndProc    uintptr
+	allowClose     atomic.Bool
+	minimizeToTray atomic.Bool
+	onMinimized    atomic.Value // func()
+	// 子类化窗口过程回调必须保持引用，避免被 GC 回收。
+	subclassCallback = syscall.NewCallback(windowSubclassProc)
+)
+
+// installCloseToTray 把窗口过程替换为自己的回调，以拦截关闭按钮（X）实现最小化到托盘。
+// 必须在窗口所属线程上调用（run 已 LockOSThread）。
+func installCloseToTray(hwnd unsafe.Pointer, opts Options) {
+	if hwnd == nil {
+		return
+	}
+	minimizeToTray.Store(opts.MinimizeToTray)
+	allowClose.Store(false)
+	if opts.OnMinimized != nil {
+		onMinimized.Store(opts.OnMinimized)
+	} else {
+		onMinimized.Store(func() {})
+	}
+	if !opts.MinimizeToTray {
+		return // 未启用“最小化到托盘”（例如托盘不可用）时保持系统默认关闭行为
+	}
+	hwndVal := uintptr(hwnd)
+	orig, _, _ := procGetWindowLongPtrW.Call(hwndVal, gwlpWndProc)
+	if orig == 0 {
+		return
+	}
+	origWndProc = orig
+	_, _, _ = procSetWindowLongPtrW.Call(hwndVal, gwlpWndProc, subclassCallback)
+}
+
+// windowSubclassProc 拦截窗口消息：
+//   - WM_CLOSE：启用最小化到托盘时隐藏窗口并提示，不销毁窗口；
+//   - 系统关机/注销（WM_QUERYENDSESSION / WM_ENDSESSION）：放行并允许真正关闭；
+//   - 其余消息交回 WebView2 原始窗口过程处理。
+func windowSubclassProc(hwnd, message, wparam, lparam uintptr) uintptr {
+	switch uint32(message) {
+	case wmClose:
+		if minimizeToTray.Load() && !allowClose.Load() {
+			_, _, _ = procShowWindow.Call(hwnd, swHide)
+			if fn, ok := onMinimized.Load().(func()); ok && fn != nil {
+				fn()
+			}
+			return 0
+		}
+	case wmQueryEndSession:
+		allowClose.Store(true)
+		return 1
+	case wmEndSession:
+		allowClose.Store(true)
+	}
+	if origWndProc != 0 {
+		r, _, _ := procCallWindowProcW.Call(origWndProc, hwnd, message, wparam, lparam)
+		return r
+	}
+	r, _, _ := procDefWindowProcW.Call(hwnd, message, wparam, lparam)
+	return r
+}
 
 // run 在 Windows 上用 WebView2 打开原生窗口并运行消息循环（阻塞）。
 // 返回 nil 表示窗口正常打开并关闭；返回错误表示无法创建窗口（如缺少 WebView2 Runtime），
@@ -92,6 +166,9 @@ func run(opts Options) error {
 	if w == nil {
 		return errors.New("创建 WebView2 窗口失败（详见 %APPDATA%\\TierDesk\\logs\\manager.log）")
 	}
+	// 拦截关闭按钮：隐藏到托盘而不是退出（仅当托盘可用时启用）。
+	installCloseToTray(w.Window(), opts)
+
 	mu.Lock()
 	wv = w
 	mu.Unlock()
@@ -107,8 +184,10 @@ func run(opts Options) error {
 	return nil
 }
 
-// closeWindow 向窗口发送 WM_CLOSE，使其正常走关闭流程并结束消息循环。
+// closeWindow 请求真正关闭原生窗口（托盘“退出”、应用退出或更新替换时调用）：
+// 先标记允许关闭，再发送 WM_CLOSE，使窗口正常走销毁流程并结束消息循环。
 func closeWindow() {
+	allowClose.Store(true)
 	mu.Lock()
 	w := wv
 	mu.Unlock()
@@ -135,6 +214,8 @@ func focusWindow() bool {
 	_, _, _ = procShowWindow.Call(uintptr(hwnd), swRestore)
 	_, _, _ = procShowWindow.Call(uintptr(hwnd), swShow)
 	_, _, _ = procSetForeground.Call(uintptr(hwnd))
+	// 从托盘恢复时窗口可能刚被隐藏，补充 SwitchToThisWindow 确保切到前台。
+	_, _, _ = procSwitchToThis.Call(uintptr(hwnd), 1)
 	return true
 }
 
