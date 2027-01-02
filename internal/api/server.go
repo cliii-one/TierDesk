@@ -12,6 +12,7 @@ import (
 	"path"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"tierdesk/internal/easytier"
@@ -43,6 +44,11 @@ type Server struct {
 	cache   statusCache
 	traffic trafficCache
 	routes  routeCache
+
+	// 更新检测缓存（见 updates.go）
+	updateMu      sync.Mutex
+	updateCache   updatesResponse
+	updateCacheAt time.Time
 }
 
 // NewServer 创建 API 服务并注册路由。
@@ -63,6 +69,7 @@ func (s *Server) registerRoutes() {
 	// 通用
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/meta", s.handleMeta)
+	s.mux.HandleFunc("GET /api/updates", s.handleUpdates)
 
 	// 运行态
 	s.mux.HandleFunc("GET /api/status", s.handleStatus)

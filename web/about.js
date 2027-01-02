@@ -1,66 +1,14 @@
-/* 关于页：项目介绍、项目特色、运行信息与相关链接。只读展示，不修改任何配置。 */
+/* 关于页：项目介绍、运行信息（含应用与内核更新检测）与致谢许可。只读展示，不修改任何配置。 */
 (function (ET) {
   'use strict';
 
-  var REPO = 'https://github.com/cliii-one/TierDesk';
-  var RELEASES = REPO + '/releases/latest';
-  var ISSUES = REPO + '/issues';
-  var EASYTIER_SITE = 'https://easytier.cn';
   var EASYTIER_REPO = 'https://github.com/EasyTier/EasyTier';
-  var LIGHTTIER_REPO = 'https://github.com/BeafJerky/LightTier';
 
-  // 项目特色卡片：图标名对应 index.html 中的 SVG symbol。
-  var FEATURES = [
-    {
-      icon: 'globe',
-      title: '双平台，同一套代码',
-      desc: '飞牛 fnOS 与 Windows 共用同一份后端、前端与配置模型，功能同步、同版本发布，平台差异只做少量适配。'
-    },
-    {
-      icon: 'grid',
-      title: 'Windows 原生桌面体验',
-      desc: '标准安装程序一键安装，自动创建桌面与开始菜单快捷方式；WebView2 原生窗口，无需浏览器；系统托盘常驻，单实例自动聚焦已有窗口。'
-    },
-    {
-      icon: 'server',
-      title: '飞牛原生应用',
-      desc: '原生 .fpk 安装，通过飞牛统一网关访问并复用系统登录态；应用中心启停、数据目录与重启自动恢复由系统统一管理。'
-    },
-    {
-      icon: 'sliders',
-      title: '开箱即用',
-      desc: '常用配置全部表单化，正向优化开关默认开启；表单与「高级 TOML」随时切换，未展示字段保存时原样保留。'
-    },
-    {
-      icon: 'activity',
-      title: '状态一目了然',
-      desc: '实时流量曲线、连接拓扑、对端节点表（直连/中继、跳数、路径延迟）与 NAT 类型。'
-    },
-    {
-      icon: 'qr',
-      title: '手机扫码接入',
-      desc: '内置 WireGuard 门户，管理客户端并导出 .conf 或二维码，自动推导连接地址（IPv6 优先）。'
-    },
-    {
-      icon: 'shield',
-      title: '可靠与安全',
-      desc: '保存前校验并调用内核预检，启动失败自动回滚；飞牛版仅监听网关 Unix Socket，Windows 版仅监听本机回环。'
-    },
-    {
-      icon: 'refresh',
-      title: '多配置与自动恢复',
-      desc: '可保存多套配置，同一时间运行一个；启动过的配置在应用或 NAS 重启后自动恢复。'
-    }
-  ];
-
-  // 相关链接：标题、副标题与地址。
-  var LINKS = [
-    { icon: 'link', title: 'GitHub 仓库', sub: 'github.com/cliii-one/TierDesk', href: REPO },
-    { icon: 'download', title: '下载最新版本', sub: 'Releases：飞牛 fpk / Windows 安装程序', href: RELEASES },
-    { icon: 'info', title: '问题反馈', sub: 'GitHub Issues', href: ISSUES },
-    { icon: 'globe', title: 'EasyTier 官网', sub: 'easytier.cn', href: EASYTIER_SITE },
-    { icon: 'server', title: 'EasyTier 源码', sub: 'github.com/EasyTier/EasyTier', href: EASYTIER_REPO }
-  ];
+  // 更新检测状态：updates 为 /api/updates 返回结果，checking 表示请求进行中。
+  var updates = null;
+  var checking = false;
+  var autoStarted = false;
+  var requestError = '';
 
   function meta() {
     return ET.state.meta || {};
@@ -72,31 +20,60 @@
     return m.os ? String(m.os) : '—';
   }
 
-  function featureCard(item) {
-    return (
-      '<article class="about-feature card card-hover">' +
-      '<span class="about-feature-ic">' + ET.icon(item.icon) + '</span>' +
-      '<h3 class="about-feature-title">' + ET.esc(item.title) + '</h3>' +
-      '<p class="about-feature-desc">' + ET.esc(item.desc) + '</p>' +
-      '</article>'
-    );
-  }
-
-  function linkRow(item) {
-    return (
-      '<a class="about-link" href="' + ET.esc(item.href) + '" target="_blank" rel="noopener noreferrer">' +
-      '<span class="about-link-ic">' + ET.icon(item.icon) + '</span>' +
-      '<span class="about-link-text">' +
-      '<span class="about-link-title">' + ET.esc(item.title) + '</span>' +
-      '<span class="about-link-sub">' + ET.esc(item.sub) + '</span>' +
-      '</span>' +
-      '<span class="about-link-arrow">' + ET.icon('chevron') + '</span>' +
-      '</a>'
-    );
-  }
-
   function infoRow(label, valueHtml) {
     return '<div class="about-info-row"><dt>' + ET.esc(label) + '</dt><dd>' + valueHtml + '</dd></div>';
+  }
+
+  function updateButton(action) {
+    return (
+      '<button type="button" class="btn btn--ghost btn--sm about-update-btn" data-about-action="' + action + '"' +
+      (checking ? ' disabled' : '') + '>' +
+      ET.icon('refresh') + '<span>' + (checking ? '检测中…' : '检测更新') + '</span></button>'
+    );
+  }
+
+  // 渲染单个版本项的检测结果：检测中 / 请求失败 / 单项失败 / 有新版本 / 已是最新。
+  function updateResult(kind) {
+    if (checking) {
+      return '<div class="about-update-result">正在检测更新…</div>';
+    }
+    if (requestError) {
+      return '<div class="about-update-result about-update-result--error">' + ET.esc(requestError) + '</div>';
+    }
+    var st = updates ? updates[kind] : null;
+    if (!st) return '';
+    if (st.error) {
+      return '<div class="about-update-result about-update-result--error">' + ET.esc(st.error) + '</div>';
+    }
+    if (st.hasUpdate) {
+      if (kind === 'app') {
+        var text = '发现新版本 v' + ET.esc(st.latest);
+        if (st.url) {
+          return (
+            '<div class="about-update-result about-update-result--new">' +
+            '<a class="about-update-link" href="' + ET.esc(st.url) + '" target="_blank" rel="noopener noreferrer">' +
+            text + '，前往下载</a></div>'
+          );
+        }
+        return '<div class="about-update-result about-update-result--new">' + text + '</div>';
+      }
+      // 内核升级暂未支持，仅提示存在新版本。
+      return '<div class="about-update-result about-update-result--new">发现新版本 v' + ET.esc(st.latest) + '（内核升级后续支持）</div>';
+    }
+    if (st.latest) {
+      return '<div class="about-update-result about-update-result--ok">已是最新版本</div>';
+    }
+    return '';
+  }
+
+  function versionValue(currentHtml, action, kind, title) {
+    return (
+      '<div class="about-version-line">' +
+      '<span class="about-mono"' + (title ? ' title="' + ET.esc(title) + '"' : '') + '>' + currentHtml + '</span>' +
+      updateButton(action) +
+      '</div>' +
+      updateResult(kind)
+    );
   }
 
   function render() {
@@ -123,11 +100,6 @@
           '</div>' +
         '</div>' +
         '<p class="about-desc">把 EasyTier 的组网能力做成开箱即用的图形界面：填写网络名称、密钥、对端节点和子网代理即可完成组网，启动后可查看实时流量、连接拓扑、对端状态与 NAT 类型，支持 WireGuard 手机扫码接入和临时凭证。</p>' +
-        '<div class="about-actions">' +
-          '<a class="btn btn--primary" href="' + REPO + '" target="_blank" rel="noopener noreferrer">' + ET.icon('link') + '<span>GitHub 仓库</span></a>' +
-          '<a class="btn btn--secondary" href="' + RELEASES + '" target="_blank" rel="noopener noreferrer">' + ET.icon('download') + '<span>下载最新版本</span></a>' +
-          '<a class="btn btn--ghost" href="' + ISSUES + '" target="_blank" rel="noopener noreferrer">' + ET.icon('info') + '<span>问题反馈</span></a>' +
-        '</div>' +
         '<div class="about-platforms">' +
           '<span class="about-platform">' + ET.icon('server') + '<span><strong>飞牛 fnOS</strong> ARM64 / x86_64 · .fpk 安装</span></span>' +
           '<span class="about-platform">' + ET.icon('grid') + '<span><strong>Windows</strong> x64 / ARM64 · 安装程序 + 原生窗口</span></span>' +
@@ -135,17 +107,12 @@
       '</section>' +
 
       '<section class="about-section">' +
-        '<div class="about-section-head"><h2 class="about-section-title">项目特色</h2><span class="about-section-sub">为什么选择 TierDesk</span></div>' +
-        '<div class="about-grid">' + FEATURES.map(featureCard).join('') + '</div>' +
-      '</section>' +
-
-      '<section class="about-section">' +
         '<div class="about-two-col">' +
           '<article class="card about-info-card">' +
             '<div class="card-head"><h2 class="card-title">' + ET.icon('cpu') + '<span>运行信息</span></h2></div>' +
             '<dl class="about-info">' +
-              infoRow('应用版本', '<span class="about-mono">' + ET.esc(version) + '</span>') +
-              infoRow('EasyTier 内核', '<span class="about-mono" title="' + ET.esc(core) + '">' + ET.esc(core) + '</span>') +
+              infoRow('应用版本', versionValue(ET.esc(version), 'check-app', 'app', '')) +
+              infoRow('EasyTier 内核', versionValue(ET.esc(core), 'check-core', 'core', core)) +
               infoRow('主机名', '<span class="about-mono">' + ET.esc(m.hostname || '—') + '</span>') +
               infoRow('运行平台', '<span>' + ET.esc(platformLabel(m)) + '</span>' + (osArch !== '—' ? ' <span class="about-mono about-muted">' + ET.esc(osArch) + '</span>' : '')) +
               infoRow('数据目录', dataDir
@@ -154,25 +121,44 @@
                 : '<span class="about-muted">—</span>') +
             '</dl>' +
           '</article>' +
-          '<article class="card about-links-card">' +
-            '<div class="card-head"><h2 class="card-title">' + ET.icon('link') + '<span>相关链接</span></h2></div>' +
-            '<div class="about-links">' + LINKS.map(linkRow).join('') + '</div>' +
+          '<article class="card about-credits">' +
+            '<div class="card-head"><h2 class="card-title">' + ET.icon('check') + '<span>致谢与许可</span></h2></div>' +
+            '<p class="about-credits-text">TierDesk 的组网能力来自开源项目 <a href="' + EASYTIER_REPO + '" target="_blank" rel="noopener noreferrer">EasyTier</a>：随包分发的 easytier-core / easytier-cli 负责虚拟网络建立、节点发现、路由与数据转发，TierDesk 负责提供图形化管理界面与配置管理。</p>' +
+            '<p class="about-credits-text">感谢 EasyTier 项目及其贡献者持续维护这一优秀的去中心化组网工具。</p>' +
+            '<div class="about-license-row">' +
+              '<span class="badge badge--neutral">MIT License</span>' +
+              '<span class="about-license-text">TierDesk 基于 MIT 许可证开源；EasyTier 内核遵循其原项目许可证（LGPL-3.0）。</span>' +
+            '</div>' +
           '</article>' +
         '</div>' +
-      '</section>' +
-
-      '<section class="about-section">' +
-        '<article class="card about-credits">' +
-          '<div class="card-head"><h2 class="card-title">' + ET.icon('check') + '<span>致谢与许可</span></h2></div>' +
-          '<p class="about-credits-text">感谢 <a href="' + EASYTIER_REPO + '" target="_blank" rel="noopener noreferrer">EasyTier</a> 提供组网内核与 CLI，<a href="' + LIGHTTIER_REPO + '" target="_blank" rel="noopener noreferrer">LightTier</a> 提供交互与安全设计参考，飞牛 fnOS 应用开发文档与 fnpack 提供平台支持，UI 设计参考 ui-ux-pro-max。</p>' +
-          '<div class="about-license-row">' +
-            '<span class="badge badge--neutral">MIT License</span>' +
-            '<span class="about-license-text">本项目基于 MIT 许可证开源，欢迎提交问题与建议。</span>' +
-          '</div>' +
-        '</article>' +
       '</section>';
 
     root.innerHTML = html;
+
+    // 首次进入关于页自动检测一次（后端有缓存，不会频繁请求 GitHub）。
+    if (!autoStarted) {
+      autoStarted = true;
+      checkUpdates(false);
+    }
+  }
+
+  function checkUpdates(force) {
+    if (checking) return;
+    checking = true;
+    requestError = '';
+    render();
+    var path = 'api/updates' + (force ? '?force=1' : '');
+    ET.api(path)
+      .then(function (data) {
+        updates = data || null;
+        checking = false;
+        render();
+      })
+      .catch(function (e) {
+        requestError = (e && e.message) || '检测更新失败';
+        checking = false;
+        render();
+      });
   }
 
   function init(root) {
@@ -180,7 +166,10 @@
     root.addEventListener('click', function (e) {
       var target = e.target && e.target.closest ? e.target.closest('[data-about-action]') : null;
       if (!target) return;
-      if (target.getAttribute('data-about-action') === 'copy-datadir') {
+      var action = target.getAttribute('data-about-action');
+      if (action === 'check-app' || action === 'check-core') {
+        checkUpdates(true);
+      } else if (action === 'copy-datadir') {
         var dir = meta().dataDir || '';
         if (dir) ET.copyText(dir, '数据目录已复制');
       }
