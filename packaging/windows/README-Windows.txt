@@ -3,23 +3,23 @@
 
 TierDesk 是 EasyTier 的异地组网管理工具，可在 Windows 电脑上加入虚拟网络，并访问 NAS 或其他节点。
 
-一、运行环境
+一、安装
+1. 下载 tierdesk_<版本>_windows_amd64_setup.exe（ARM64 设备请下载 arm64 版本）。
+2. 双击安装程序；系统提示“是否允许此应用对你的设备进行更改”时选择“是”。
+3. 按向导完成安装（默认安装到 C:\Program Files\TierDesk）。
+4. 安装完成后，桌面和开始菜单会出现 TierDesk 快捷方式；安装向导最后一页可直接勾选“立即运行 TierDesk”。
+
+二、运行环境
 - Windows 10 / 11（64 位，x64 或 ARM64，请下载对应版本）
-- 首次运行需要管理员权限（用于创建 TUN 虚拟网卡与路由）
+- 程序以管理员权限运行（用于创建 TUN 虚拟网卡与路由）
 - 界面以原生桌面窗口运行（使用系统 WebView2）。Windows 11 已自带；Windows 10 若未安装
-  WebView2 Runtime 会自动改用浏览器打开页面，也可从
-  https://developer.microsoft.com/microsoft-edge/webview2/ 安装后获得窗口体验。
+  WebView2 Runtime 会自动改用浏览器打开页面，也可安装后获得原生窗口体验。
 
-二、启动步骤
-1. 将压缩包内的全部文件解压到同一个文件夹，不要单独移动 TierDesk.exe。
-2. 双击 TierDesk.exe；系统提示“是否允许此应用对你的设备进行更改”时选择“是”。
-3. 程序直接打开 TierDesk 桌面窗口（无需浏览器）。
-4. 在窗口「配置」页填写网络名称、网络密钥，并按需添加对端节点与子网代理，保存后到「概览」页启动。
-
-三、窗口与托盘
-- 关闭窗口即退出程序，内核会一并停止。
-- 系统托盘显示 TierDesk 图标：左键单击或菜单“打开 TierDesk”恢复窗口；右键菜单“退出”结束程序。
-- 如需强制用浏览器打开页面，可运行：TierDesk.exe --browser
+三、启动与使用
+1. 双击桌面上的 TierDesk 图标启动程序。
+2. 程序直接打开 TierDesk 桌面窗口（无需浏览器）。
+3. 在窗口「配置」页填写网络名称、网络密钥，并按需添加对端节点与子网代理，保存后到「概览」页启动。
+4. 关闭窗口即退出程序，内核会一并停止。系统托盘图标：左键单击或菜单“打开 TierDesk”恢复窗口，右键菜单“退出”结束程序。
 
 四、防火墙与端口
 - 启动网络后 Windows 防火墙可能弹窗，请选择允许访问（专用/公用网络按需勾选）。
@@ -27,21 +27,25 @@ TierDesk 是 EasyTier 的异地组网管理工具，可在 Windows 电脑上加�
 - 手机通过 WireGuard 接入时，需要路由器放行或转发 UDP 11013 端口。
 
 五、数据与备份
-- 配置和运行数据保存在：%APPDATA%\TierDesk\
-  （可在资源管理器地址栏输入 %APPDATA%\TierDesk 打开）
+- 配置和运行数据保存在：%APPDATA%\TierDesk\（可在资源管理器地址栏输入 %APPDATA%\TierDesk 打开）
 - 备份时复制该目录下的 configs 文件夹即可。
 
-六、常见问题
-- 双击后没有任何反应：确认文件完整解压，且未被安全软件拦截；可右键 TierDesk.exe 选择“以管理员身份运行”。
+六、升级与卸载
+- 升级：下载新版本安装程序直接安装即可，配置数据会保留。
+- 卸载：在 Windows“设置 → 应用”中找到 TierDesk 卸载，或使用开始菜单 TierDesk 文件夹中的“卸载 TierDesk”；卸载时可选择是否同时删除配置数据。
+
+七、常见问题
+- 安装时提示架构不匹配：请确认下载的安装包与系统架构一致（x64 或 ARM64）。
 - 窗口未弹出但浏览器打开了页面：系统缺少 WebView2 Runtime，安装后可恢复原生窗口体验。
-- 页面打不开：查看日志 %APPDATA%\TierDesk\logs\manager.log；若端口 18080 被占用，程序会自动改用下一个端口。
+- 页面打不开：查看日志 %APPDATA%\TierDesk\logs\manager.log。
 - 创建网络失败：确认以管理员身份运行；检查日志页面的错误提示。
-- 杀毒软件提示危险：包内的 wintun.dll、WinDivert64.sys 是 EasyTier 内核所需的网络驱动组件，请允许或添加信任。
+- 杀毒软件提示危险：程序内置的 wintun.dll、WinDivert64.sys 是 EasyTier 内核所需的网络驱动组件，请允许或添加信任。
 - ARM64 版本说明：WinDivert 驱动暂不支持 ARM64，因此 ARM64 版的可选 faketcp 协议不可用（其余功能正常）。
 
-七、文件说明
-- TierDesk.exe              管理程序（原生桌面窗口 + 系统托盘）
+八、安装目录文件说明
+- TierDesk.exe              管理程序（原生桌面窗口 + 系统托盘，已内置图标与管理员清单）
 - easytier-core.exe         EasyTier 组网内核
 - easytier-cli.exe          EasyTier 命令行工具
 - wintun.dll / WinDivert64.sys / Packet.dll  EasyTier 内核所需的网络驱动组件
-- TierDesk.exe.manifest     应用程序清单（管理员权限与高 DPI 设置）
+- Uninstall.exe             卸载程序
+- README-Windows.txt        本说明

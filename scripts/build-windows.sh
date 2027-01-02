@@ -1,10 +1,12 @@
 #!/bin/bash
 # TierDesk Windows 构建脚本（交叉编译 Windows 版，默认只构建 x64，可同时构建 ARM64）
-#   1) 交叉编译 Go 管理器为 Windows GUI 程序（无控制台窗口，托盘 + 自动打开浏览器）
+#   1) 生成 exe 资源（图标、管理员清单、版本信息）并交叉编译 GUI 程序 TierDesk.exe
 #   2) 下载并校验官方 EasyTier Windows 内核包（含 easytier-core.exe / easytier-cli.exe 与驱动组件）
-#   3) 组装运行目录并打成 zip：dist/tierdesk_<版本>_windows_<架构>.zip
-# 用法：bash scripts/build-windows.sh [--arch amd64|arm64|all]
-# 可用环境变量：GO（go 路径）、CORE_VERSION、GITHUB_MIRROR
+#   3) 用 NSIS 封装安装程序：安装到 Program Files、创建桌面与开始菜单快捷方式、注册卸载信息
+# 用法：bash scripts/build-windows.sh [--arch amd64|arm64|all] [--portable]
+#   --portable 额外产出便携 zip（默认只产出安装程序 setup.exe）
+# 产物：dist/tierdesk_<版本>_windows_<架构>_setup.exe
+# 可用环境变量：GO、CORE_VERSION、GITHUB_MIRROR、MAKENSIS、NSISDIR
 set -euo pipefail
 
 BASE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,14 +24,30 @@ if [ -z "$GO_BIN" ] || [ ! -x "$GO_BIN" ]; then
   echo "错误：找不到 Go 工具链（可用 GO=/path/to/go 指定）" >&2
   exit 1
 fi
-for tool in unzip curl sha256sum zip; do
+export PATH="$(cd "$(dirname "$GO_BIN")" && pwd):$( "$GO_BIN" env GOPATH 2>/dev/null)/bin:$PATH"
+for tool in unzip curl sha256sum; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "错误：缺少命令 $tool，请先安装" >&2
     exit 1
   fi
 done
 
+# 查找 NSIS 编译器：优先 MAKENSIS 环境变量，其次 PATH。
+if [ -n "${MAKENSIS:-}" ] && [ -x "$MAKENSIS" ]; then
+  MAKENSIS_BIN="$MAKENSIS"
+elif command -v makensis >/dev/null 2>&1; then
+  MAKENSIS_BIN="$(command -v makensis)"
+else
+  echo "错误：找不到 NSIS 编译器 makensis。Ubuntu 可执行 sudo apt-get install -y nsis；" >&2
+  echo "      本地测试可用 MAKENSIS=/path/to/makensis NSISDIR=/path/to/nsis/share 指定。" >&2
+  exit 1
+fi
+if [ -n "${NSISDIR:-}" ]; then
+  export NSISDIR
+fi
+
 ARCH_LIST="amd64"
+PORTABLE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch)
@@ -49,22 +67,16 @@ while [ $# -gt 0 ]; do
       esac
       shift
       ;;
+    --portable)
+      PORTABLE=1
+      shift
+      ;;
     *)
-      echo "错误：未知参数 $1（用法：bash scripts/build-windows.sh [--arch amd64|arm64|all]）" >&2
+      echo "错误：未知参数 $1（用法：bash scripts/build-windows.sh [--arch amd64|arm64|all] [--portable]）" >&2
       exit 1
       ;;
   esac
 done
-
-
-# pe_machine_hex <文件>：读取 PE 文件头的 machine 字段（十六进制，小写）。
-# e_lfanew 位于 DOS 头偏移 60 处的 4 字节偏移；PE 签名后 2 字节即 machine。
-pe_machine_hex() {
-  local f="$1" off
-  off="$(od -An -tu4 -j 60 -N 4 "$f" 2>/dev/null | tr -d ' ')"
-  [ -n "$off" ] || return 1
-  od -An -tx2 -j $((off + 4)) -N 2 "$f" 2>/dev/null | tr -d ' \n'
-}
 
 # 官方 v2.7.2 Windows 内核包摘要（来自 SHA256SUMS）；其他版本需通过 CORE_ZIP_SHA_WIN_AMD64 / CORE_ZIP_SHA_WIN_ARM64 提供。
 arch_core_zip() {
@@ -117,22 +129,50 @@ fetch_core_zip() {
   echo "    内核包下载完成"
 }
 
+# pe_machine_hex <文件>：读取 PE 文件头的 machine 字段（十六进制，小写）。
+# e_lfanew 位于 DOS 头偏移 60 处的 4 字节偏移；PE 签名后 2 字节即 machine。
+pe_machine_hex() {
+  local f="$1" off
+  off="$(od -An -tu4 -j 60 -N 4 "$f" 2>/dev/null | tr -d ' ')"
+  [ -n "$off" ] || return 1
+  od -An -tx2 -j $((off + 4)) -N 2 "$f" 2>/dev/null | tr -d ' \n'
+}
+
+# 调用 go-winres（未安装时通过 go run 临时下载指定版本）。
+run_winres() {
+  if command -v go-winres >/dev/null 2>&1; then
+    go-winres "$@"
+  else
+    "$GO_BIN" run github.com/tc-hib/go-winres@v0.3.3 "$@"
+  fi
+}
+
 export GOPROXY="${GOPROXY:-https://goproxy.cn,direct}"
 mkdir -p build/cache build/windows dist
+
+echo "==> 生成 Windows 资源（图标、管理员清单、版本信息 ${VERSION}）"
+run_winres make --in packaging/windows/winres.json --out ./rsrc \
+  --arch amd64,arm64 --product-version "${VERSION}" --file-version "${VERSION}"
+if [ ! -f rsrc_windows_amd64.syso ] || [ ! -f rsrc_windows_arm64.syso ]; then
+  echo "错误：go-winres 未生成资源文件（rsrc_windows_*.syso）" >&2
+  exit 1
+fi
+echo "    资源文件已生成"
 
 for ARCH in $ARCH_LIST; do
   echo "===== 开始构建 Windows ${ARCH} ====="
   OUT_DIR="build/windows/${ARCH}"
+  STAGE_DIR="$OUT_DIR/stage"
   rm -rf "$OUT_DIR"
-  mkdir -p "$OUT_DIR"
+  mkdir -p "$STAGE_DIR"
 
-  echo "==> [1/3] 编译 TierDesk.exe（windows/${ARCH}，GUI 子系统）"
+  echo "==> [1/4] 编译 TierDesk.exe（windows/${ARCH}，GUI 子系统，已嵌入图标/清单/版本信息）"
   CGO_ENABLED=0 GOOS=windows GOARCH="$ARCH" "$GO_BIN" build -trimpath \
     -ldflags "-s -w -H=windowsgui -X main.version=${VERSION}" \
-    -o "$OUT_DIR/TierDesk.exe" .
-  echo "    管理器已编译：$(du -h "$OUT_DIR/TierDesk.exe" | awk '{print $1}')"
+    -o "$STAGE_DIR/TierDesk.exe" .
+  echo "    管理器已编译：$(du -h "$STAGE_DIR/TierDesk.exe" | awk '{print $1}')"
 
-  echo "==> [2/3] 获取 EasyTier Windows 内核 v${CORE_VERSION}（${ARCH}，带 SHA-256 校验）"
+  echo "==> [2/4] 获取 EasyTier Windows 内核 v${CORE_VERSION}（${ARCH}，带 SHA-256 校验）"
   ZIP_NAME="$(arch_core_zip "$ARCH")"
   CORE_SHA="$(arch_core_sha "$ARCH")"
   if [ -z "$CORE_SHA" ]; then
@@ -156,23 +196,22 @@ for ARCH in $ARCH_LIST; do
   fi
   echo "    内核包 SHA-256 校验通过：$ACTUAL_SHA"
 
-  echo "==> 解压内核并收集运行所需文件"
+  echo "==> [3/4] 解压内核并收集运行所需文件"
   CORE_TMP="build/windows-core-tmp-${ARCH}"
   rm -rf "$CORE_TMP"
   mkdir -p "$CORE_TMP"
   unzip -q -o "$ZIP_PATH" -d "$CORE_TMP"
-  # 需要随包分发的内核文件（含 TUN 与抓包驱动组件）。
   for f in easytier-core.exe easytier-cli.exe wintun.dll WinDivert64.sys Packet.dll; do
     src="$(find "$CORE_TMP" -type f -name "$f" | head -n 1 || true)"
     if [ -z "$src" ]; then
       echo "错误：内核压缩包内未找到 $f" >&2
       exit 1
     fi
-    cp -f "$src" "$OUT_DIR/"
-    echo "    已收集：$f"
+    cp -f "$src" "$STAGE_DIR/"
   done
-  # 直接读取 PE 头的 machine 字段校验架构（不依赖 file 版本，CI 的 file 不识别 ARM64 PE）。
-  PE_MACHINE="$(pe_machine_hex "$OUT_DIR/easytier-core.exe" || true)"
+  rm -rf "$CORE_TMP"
+  # 校验内核 exe 架构（直接读取 PE machine 字段，不依赖 file 版本）。
+  PE_MACHINE="$(pe_machine_hex "$STAGE_DIR/easytier-core.exe" || true)"
   case "$ARCH" in
     amd64) EXPECT_MACHINE="8664" ;;
     arm64) EXPECT_MACHINE="aa64" ;;
@@ -182,21 +221,36 @@ for ARCH in $ARCH_LIST; do
     exit 1
   fi
   echo "    内核架构校验通过：${ARCH}（PE machine 0x${PE_MACHINE}）"
+  cp -f packaging/windows/README-Windows.txt "$STAGE_DIR/"
 
-  echo "==> [3/3] 组装文件并打包 zip"
-  cp -f packaging/windows/TierDesk.exe.manifest "$OUT_DIR/"
-  cp -f packaging/windows/README-Windows.txt "$OUT_DIR/"
-  OUT_ZIP="$BASE/dist/tierdesk_${VERSION}_windows_${ARCH}.zip"
-  rm -f "$OUT_ZIP"
-  (cd "$OUT_DIR" && zip -r -q -9 "$OUT_ZIP" .)
-  rm -rf "$CORE_TMP"
-  echo "    产物：$OUT_ZIP（$(du -h "$OUT_ZIP" | awk '{print $1}')）"
-  echo "    摘要：$(sha256sum "$OUT_ZIP" | awk '{print $1}')"
+  echo "==> [4/4] 封装安装程序（NSIS）"
+  SETUP_FILE="$BASE/dist/tierdesk_${VERSION}_windows_${ARCH}_setup.exe"
+  rm -f "$SETUP_FILE"
+  "$MAKENSIS_BIN" -V2 \
+    -DVERSION="${VERSION}" \
+    -DARCH="${ARCH}" \
+    -DSTAGE_DIR="$BASE/$STAGE_DIR" \
+    -DOUT_FILE="$SETUP_FILE" \
+    -DICON_FILE="$BASE/internal/tray/tierdesk.ico" \
+    "$BASE/packaging/windows/installer.nsi"
+  if [ ! -f "$SETUP_FILE" ]; then
+    echo "错误：NSIS 未产出安装程序" >&2
+    exit 1
+  fi
+  echo "    安装程序：$SETUP_FILE（$(du -h "$SETUP_FILE" | awk '{print $1}')）"
+  echo "    摘要：$(sha256sum "$SETUP_FILE" | awk '{print $1}')"
+
+  if [ "$PORTABLE" = "1" ]; then
+    OUT_ZIP="$BASE/dist/tierdesk_${VERSION}_windows_${ARCH}_portable.zip"
+    rm -f "$OUT_ZIP"
+    (cd "$STAGE_DIR" && zip -r -q -9 "$OUT_ZIP" .)
+    echo "    便携包：$OUT_ZIP（$(du -h "$OUT_ZIP" | awk '{print $1}')）"
+  fi
 done
 
 echo "===== 全部完成 ====="
-for f in dist/tierdesk_"${VERSION}"_windows_*.zip; do
+for f in dist/tierdesk_"${VERSION}"_windows_*_setup.exe; do
   [ -f "$f" ] || continue
   echo "    产物：$f（$(du -h "$f" | awk '{print $1}')）"
 done
-echo "使用方式：解压后双击 TierDesk.exe（需管理员权限），程序会打开原生桌面窗口；未安装 WebView2 Runtime 时自动回退到浏览器。"
+echo "使用方式：双击 setup.exe 安装（需管理员权限），安装完成后桌面与开始菜单会出现 TierDesk 快捷方式。"

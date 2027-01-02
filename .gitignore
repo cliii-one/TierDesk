@@ -10,6 +10,7 @@
 /.dev-data/
 /fpk/app/bin/
 *.fpk
+*.syso
 *.test
 coverage.out
 coverage.html

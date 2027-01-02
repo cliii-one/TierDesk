@@ -1,13 +1,13 @@
 # TierDesk
 
-TierDesk 是 EasyTier 异地组网管理应用，提供飞牛 fnOS 安装包（`.fpk`）与 Windows 桌面版（`.exe`）。它把 EasyTier 的组网能力做成开箱即用的图形界面：填写网络名称、密钥、对端节点和子网代理即可完成组网，启动后可以查看实时流量、连接拓扑和对端状态，也可以用 WireGuard 让手机扫码接入。飞牛版在应用中心打开页面使用，Windows 版以原生桌面窗口运行。
+TierDesk 是 EasyTier 异地组网管理应用，提供飞牛 fnOS 安装包（`.fpk`）与 Windows 桌面版安装程序（`setup.exe`）。它把 EasyTier 的组网能力做成开箱即用的图形界面：填写网络名称、密钥、对端节点和子网代理即可完成组网，启动后可以查看实时流量、连接拓扑和对端状态，也可以用 WireGuard 让手机扫码接入。飞牛版在应用中心打开页面使用，Windows 版安装后从桌面图标启动，以原生桌面窗口运行。
 
 应用不依赖 Docker，随包携带官方 `easytier-core` / `easytier-cli` v2.7.2。飞牛版支持 ARM64 与 x86_64；Windows 版支持 x64 与 ARM64，随包自带 TUN 驱动组件与系统托盘。
 
 ## 项目特色
 
 - **原生 fnOS 应用**：以 `.fpk` 原生安装，不依赖 Docker；后端是单个 Go 程序，前端文件内嵌其中，无额外运行时依赖。
-- **跨平台同一套界面**：飞牛 fnOS 与 Windows 使用同一份前端与后端代码；Windows 版双击即用原生桌面窗口（WebView2），托盘常驻，无需浏览器。
+- **跨平台同一套界面**：飞牛 fnOS 与 Windows 使用同一份前端与后端代码；Windows 版提供标准安装程序（桌面与开始菜单快捷方式、可卸载），安装后双击图标即以原生桌面窗口（WebView2）运行，托盘常驻，无需浏览器。
 - **与飞牛系统深度集成**：通过飞牛统一网关访问，复用系统登录态；桌面入口、应用中心启停、数据目录与重启自动恢复均由系统统一管理。
 - **开箱即用**：常用配置全部表单化，正向优化开关默认开启；表单与「高级 TOML」可随时切换，表单未展示的字段保存时原样保留。
 - **状态一目了然**：实时流量曲线、连接拓扑、对端节点表（直连/中继、跳数、路径延迟）与 NAT 类型。
@@ -65,7 +65,7 @@ TierDesk/
 ├── tools/genicon/                 # 生成应用图标
 ├── design-system/MASTER.md        # UI 设计记录
 ├── fpk/                           # fnOS 应用包源码（manifest、cmd、config、wizard、ui）
-├── packaging/windows/             # Windows 应用清单与使用说明
+├── packaging/windows/             # Windows 安装程序脚本、应用清单、资源定义与使用说明
 ├── scripts/build.sh               # 双架构构建与打包
 ├── scripts/build-windows.sh       # Windows 版构建与打包
 ├── scripts/dev-run.sh             # 本地开发运行
@@ -108,22 +108,34 @@ ARM 和 x86 不能共用一个包。`platform=all` 只适用于不含架构相�
 
 ### Windows 版
 
+需要 NSIS（`makensis`）与 `go-winres`（未安装时脚本会用 `go run` 临时拉取）。
+
 ```bash
-# 默认构建 x64；可加 --arch arm64 或 --arch all
+# 默认构建 x64 安装程序；可加 --arch arm64 或 --arch all
 bash scripts/build-windows.sh
 bash scripts/build-windows.sh --arch all
+
+# 额外产出便携 zip（默认不产出，只产出安装程序）
+bash scripts/build-windows.sh --portable
 ```
 
-产物在 `dist/` 下：`tierdesk_<version>_windows_amd64.zip`、`tierdesk_<version>_windows_arm64.zip`。压缩包内含 `TierDesk.exe`、EasyTier Windows 内核（`easytier-core.exe`、`easytier-cli.exe`）、TUN/抓包驱动组件（`wintun.dll`、`WinDivert64.sys`、`Packet.dll`）、应用清单 `TierDesk.exe.manifest` 与 `README-Windows.txt`。
+产物在 `dist/` 下：`tierdesk_<version>_windows_amd64_setup.exe`、`tierdesk_<version>_windows_arm64_setup.exe`。安装程序用 NSIS 封装，内含：
 
-Windows 版默认以原生窗口运行（WebView2，Windows 11 自带；Windows 10 如未安装 WebView2 Runtime 会自动回退到浏览器，也可安装 WebView2 Runtime 后获得原生窗口体验）。WebView2 加载器已内嵌到 `TierDesk.exe`，无需额外 DLL；日常发布由 GitHub Actions 自动构建 Windows 版（与飞牛 fpk 同一版本、同一标签同步发布），本地无需编译 Windows，上面的命令仅用于本地调试。
+- `TierDesk.exe`（图标、管理员清单、版本信息已通过 go-winres 嵌入 exe，不再需要外置 `.manifest`）
+- EasyTier Windows 内核 `easytier-core.exe`、`easytier-cli.exe`
+- TUN/抓包驱动组件 `wintun.dll`、`WinDivert64.sys`、`Packet.dll`
+- 中文使用说明 `README-Windows.txt`、卸载程序 `Uninstall.exe`
+
+安装程序会安装到 `C:\Program Files\TierDesk`，在桌面与开始菜单创建 TierDesk 快捷方式，并注册系统「应用与功能」中的卸载项；卸载时可选择是否删除配置数据。
+
+Windows 版默认以原生窗口运行（WebView2，Windows 11 自带；Windows 10 如未安装 WebView2 Runtime 会自动回退到浏览器，也可安装 WebView2 Runtime 后获得原生窗口体验）。WebView2 加载器已内嵌到 `TierDesk.exe`，无需额外 DLL；日常发布由 GitHub Actions 自动构建 Windows 安装程序（与飞牛 fpk 同一版本、同一标签同步发布），本地无需编译 Windows，上面的命令仅用于本地调试。
 
 ## GitHub Actions 与发布
 
 仓库内的工作流是 `.github/workflows/build.yml`：
 
-- 推送到 `main`、推送 `v*` 标签或手动运行时，工作流会安装 Go 和 fnpack 1.3.4，构建飞牛 ARM / x86 两个 `.fpk` 以及 Windows x64 / ARM64 两个 `.zip`，并上传到 Actions Artifacts。
-- 推送 `v*` 标签时，要求标签名和 `VERSION` 一致，并且 `CHANGELOG.md` 里有对应版本的章节。构建成功后自动创建 GitHub Release，把 `.fpk` 与 Windows `.zip` 作为附件，Release 说明取该版本的更新内容。
+- 推送到 `main`、推送 `v*` 标签或手动运行时，工作流会安装 Go、fnpack 1.3.4、NSIS 与 go-winres，构建飞牛 ARM / x86 两个 `.fpk` 以及 Windows x64 / ARM64 两个安装程序 `setup.exe`，并上传到 Actions Artifacts。
+- 推送 `v*` 标签时，要求标签名和 `VERSION` 一致，并且 `CHANGELOG.md` 里有对应版本的章节。构建成功后自动创建 GitHub Release，把 `.fpk` 与 Windows `setup.exe` 作为附件，Release 说明取该版本的更新内容。
 - **避免重复构建**：发版时 `main` 与标签指向同一提交。普通推送 `main` 构建一次；发版时由标签事件负责构建与发布，`main` 事件的 `gate` 步骤检测到当前提交已被 `v<VERSION>` 标签指向时会直接跳过，不会把同一版本构建两次。
 - 签名是可选的。在仓库的 Actions Secrets 里配置 `FNOS_DEVELOPER_KEY`（`developer.key`）和 `FNOS_DEVELOPER_CRT`（`developer.crt`），内容可以是 PEM 文本或 base64 单行。配置后会用 `--signed` 构建，没配置则产出未签名包。
 
@@ -151,11 +163,12 @@ Windows 版默认以原生窗口运行（WebView2，Windows 11 自带；Windows 
 
 ### Windows 版
 
-1. 在 [Releases](https://github.com/cliii-one/TierDesk/releases) 下载对应架构的 `tierdesk_<version>_windows_amd64.zip`（或 `arm64`）。
-2. 解压全部文件到同一个文件夹，不要单独移动 `TierDesk.exe`。
-3. 双击 `TierDesk.exe`，在 UAC 提示中选择「是」（创建 TUN 虚拟网卡与路由需要管理员权限）。
-4. 直接弹出 TierDesk 原生窗口（WebView2）；关闭窗口即退出程序。若未安装 WebView2 Runtime 会自动用浏览器打开页面，也可加 `--browser` 强制使用浏览器。
+1. 在 [Releases](https://github.com/cliii-one/TierDesk/releases) 下载对应架构的安装程序：`tierdesk_<version>_windows_amd64_setup.exe`（或 `arm64`）。
+2. 双击安装程序，在 UAC 提示中选择「是」；按向导完成安装（默认安装到 `C:\Program Files\TierDesk`）。
+3. 安装完成后，桌面和开始菜单会出现 **TierDesk 快捷方式**；向导最后一页可勾选「立即运行 TierDesk」。
+4. 之后双击桌面图标即可启动，直接弹出 TierDesk 原生窗口（WebView2）；关闭窗口即退出程序。若未安装 WebView2 Runtime 会自动用浏览器打开页面，也可加 `--browser` 强制使用浏览器。
 5. 托盘图标常驻：左键/菜单「打开 TierDesk」恢复窗口，右键菜单「退出」结束程序。
+6. 升级时直接安装新版本安装程序即可，配置保留；卸载可在「设置 → 应用」或开始菜单 TierDesk 文件夹中操作。
 
 Windows 数据保存在 `%APPDATA%\TierDesk\`（配置在 `configs\`，日志在 `logs\`）。首次启动网络时若弹出防火墙提示，请允许访问；手机通过 WireGuard 接入时需在路由器放行或转发 UDP `11013`。
 

@@ -57,6 +57,8 @@ func run(opts Options) bool {
 			Width:  uint(width),
 			Height: uint(height),
 			Center: true,
+			// 图标资源由 go-winres 以 ID 1 嵌入 TierDesk.exe（见 packaging/windows/winres.json）。
+			IconId: 1,
 		},
 	})
 	if w == nil {
