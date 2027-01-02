@@ -125,10 +125,14 @@ func main() {
 			log.Fatalf("[manager] 监听 %s 失败: %v", addr, err)
 		}
 		if alreadyRunning {
-			// 已有 TierDesk 实例在监听：打开浏览器后退出，避免重复进程。
+			// 已有 TierDesk 实例在监听：优先把已有窗口切到前台，找不到窗口时才用浏览器打开页面。
 			url := "http://" + listenLabel + "/"
-			log.Printf("[manager] 检测到已有 TierDesk 实例在运行，打开 %s", url)
-			openBrowser(url)
+			if desktop.FocusExisting() {
+				log.Printf("[manager] 检测到已有 TierDesk 实例在运行，已切换到已有窗口")
+			} else {
+				log.Printf("[manager] 检测到已有 TierDesk 实例在运行，打开 %s", url)
+				openBrowser(url)
+			}
 			return
 		}
 		pageURL = "http://" + listenLabel + "/"
@@ -246,15 +250,17 @@ func main() {
 // 窗口被用户关闭后关闭 windowDone，通知主程序进入退出流程；
 // 原生窗口不可用（如未安装 WebView2 Runtime）时回退到系统浏览器，并保持服务继续运行。
 func runDesktopWindow(pageURL, dataDir string, windowDone chan struct{}) {
-	if desktop.Run(desktop.Options{
+	err := desktop.Run(desktop.Options{
 		URL:      pageURL,
 		Title:    "TierDesk",
 		DataPath: filepath.Join(dataDir, "webview2"),
-	}) {
+	})
+	if err == nil {
 		close(windowDone)
 		return
 	}
-	log.Printf("[manager] 原生窗口不可用（可能未安装 WebView2 Runtime），改用系统浏览器打开 %s", pageURL)
+	log.Printf("[manager] 原生窗口不可用：%v；改用系统浏览器打开 %s", err, pageURL)
+	desktop.NotifyUnavailable(err)
 	openBrowser(pageURL)
 }
 

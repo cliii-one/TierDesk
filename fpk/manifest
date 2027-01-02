@@ -1,8 +1,8 @@
 appname               = tierdesk
-version               = 0.2.1
+version               = 0.2.2
 display_name          = TierDesk
 desc                  = 飞牛 fnOS 上的 EasyTier 异地组网管理应用：浏览器配置网络与子网代理，实时查看流量、拓扑与对端状态，支持手机 WireGuard 扫码接入。
-changelog             = 0.2.1：Windows 版改为标准安装程序（setup.exe），安装后自动创建桌面与开始菜单快捷方式、可在系统设置中卸载；图标、管理员清单与版本信息嵌入 exe；使用说明重写；CI 自动安装 NSIS 并发布安装程序，发版时不再重复构建。
+changelog             = 0.2.2：修复 Windows 版点击桌面图标时打开浏览器的问题（单实例改为聚焦已有窗口）；随安装包分发 WebView2Loader.dll；缺少 WebView2 Runtime 时弹窗提示并引导安装；启动时先创建 WebView2 数据目录。
 source                = thirdparty
 platform              = arm
 os_min_version        = 1.1.3100

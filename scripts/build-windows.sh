@@ -211,16 +211,34 @@ for ARCH in $ARCH_LIST; do
   done
   rm -rf "$CORE_TMP"
   # 校验内核 exe 架构（直接读取 PE machine 字段，不依赖 file 版本）。
-  PE_MACHINE="$(pe_machine_hex "$STAGE_DIR/easytier-core.exe" || true)"
   case "$ARCH" in
     amd64) EXPECT_MACHINE="8664" ;;
     arm64) EXPECT_MACHINE="aa64" ;;
   esac
+  PE_MACHINE="$(pe_machine_hex "$STAGE_DIR/easytier-core.exe" || true)"
   if [ "$PE_MACHINE" != "$EXPECT_MACHINE" ]; then
     echo "错误：解压出的 easytier-core.exe 架构不正确（PE machine=0x${PE_MACHINE:-未知}，期望 0x${EXPECT_MACHINE}）" >&2
     exit 1
   fi
   echo "    内核架构校验通过：${ARCH}（PE machine 0x${PE_MACHINE}）"
+
+  # 随包分发 WebView2Loader.dll（与 exe 同目录，优先从磁盘加载，避免内存加载被安全软件拦截）。
+  WEBVIEW2_MOD_DIR="$("$GO_BIN" list -m -f '{{.Dir}}' github.com/jchv/go-webview2)"
+  case "$ARCH" in
+    amd64) WV2_LOADER="$WEBVIEW2_MOD_DIR/webviewloader/sdk/x64/WebView2Loader.dll" ;;
+    arm64) WV2_LOADER="$WEBVIEW2_MOD_DIR/webviewloader/sdk/arm64/WebView2Loader.dll" ;;
+  esac
+  if [ ! -f "$WV2_LOADER" ]; then
+    echo "错误：未找到 WebView2Loader.dll（$WV2_LOADER）" >&2
+    exit 1
+  fi
+  cp -f "$WV2_LOADER" "$STAGE_DIR/WebView2Loader.dll"
+  WV2_MACHINE="$(pe_machine_hex "$STAGE_DIR/WebView2Loader.dll" || true)"
+  if [ "$WV2_MACHINE" != "$EXPECT_MACHINE" ]; then
+    echo "错误：WebView2Loader.dll 架构不正确（PE machine=0x${WV2_MACHINE:-未知}，期望 0x${EXPECT_MACHINE}）" >&2
+    exit 1
+  fi
+  echo "    WebView2Loader.dll 已收集（${ARCH}）"
   cp -f packaging/windows/README-Windows.txt "$STAGE_DIR/"
 
   echo "==> [4/4] 封装安装程序（NSIS）"

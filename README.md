@@ -124,11 +124,12 @@ bash scripts/build-windows.sh --portable
 - `TierDesk.exe`（图标、管理员清单、版本信息已通过 go-winres 嵌入 exe，不再需要外置 `.manifest`）
 - EasyTier Windows 内核 `easytier-core.exe`、`easytier-cli.exe`
 - TUN/抓包驱动组件 `wintun.dll`、`WinDivert64.sys`、`Packet.dll`
+- WebView2 加载器 `WebView2Loader.dll`
 - 中文使用说明 `README-Windows.txt`、卸载程序 `Uninstall.exe`
 
 安装程序会安装到 `C:\Program Files\TierDesk`，在桌面与开始菜单创建 TierDesk 快捷方式，并注册系统「应用与功能」中的卸载项；卸载时可选择是否删除配置数据。
 
-Windows 版默认以原生窗口运行（WebView2，Windows 11 自带；Windows 10 如未安装 WebView2 Runtime 会自动回退到浏览器，也可安装 WebView2 Runtime 后获得原生窗口体验）。WebView2 加载器已内嵌到 `TierDesk.exe`，无需额外 DLL；日常发布由 GitHub Actions 自动构建 Windows 安装程序（与飞牛 fpk 同一版本、同一标签同步发布），本地无需编译 Windows，上面的命令仅用于本地调试。
+Windows 版默认以原生窗口运行（WebView2，Windows 11 自带；Windows 10 如未安装 WebView2 Runtime 会弹窗提示并回退到浏览器，安装 WebView2 Runtime 后即可获得原生窗口体验）。`WebView2Loader.dll` 随安装包分发，`TierDesk.exe` 内也保留内嵌加载器作为兜底。日常发布由 GitHub Actions 自动构建 Windows 安装程序（与飞牛 fpk 同一版本、同一标签同步发布），本地无需编译 Windows，上面的命令仅用于本地调试。
 
 ## GitHub Actions 与发布
 
@@ -166,7 +167,7 @@ Windows 版默认以原生窗口运行（WebView2，Windows 11 自带；Windows 
 1. 在 [Releases](https://github.com/cliii-one/TierDesk/releases) 下载对应架构的安装程序：`tierdesk_<version>_windows_amd64_setup.exe`（或 `arm64`）。
 2. 双击安装程序，在 UAC 提示中选择「是」；按向导完成安装（默认安装到 `C:\Program Files\TierDesk`）。
 3. 安装完成后，桌面和开始菜单会出现 **TierDesk 快捷方式**；向导最后一页可勾选「立即运行 TierDesk」。
-4. 之后双击桌面图标即可启动，直接弹出 TierDesk 原生窗口（WebView2）；关闭窗口即退出程序。若未安装 WebView2 Runtime 会自动用浏览器打开页面，也可加 `--browser` 强制使用浏览器。
+4. 之后双击桌面图标即可启动，直接弹出 TierDesk 原生窗口（WebView2）；关闭窗口即退出程序。程序已在运行时再次点击桌面图标，会把已有窗口切回前台。若未安装 WebView2 Runtime 会弹窗提示并自动用浏览器打开页面，也可加 `--browser` 强制使用浏览器。
 5. 托盘图标常驻：左键/菜单「打开 TierDesk」恢复窗口，右键菜单「退出」结束程序。
 6. 升级时直接安装新版本安装程序即可，配置保留；卸载可在「设置 → 应用」或开始菜单 TierDesk 文件夹中操作。
 

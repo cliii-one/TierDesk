@@ -98,6 +98,7 @@ Section "TierDesk 主程序" SecMain
   File "${STAGE_DIR}\wintun.dll"
   File "${STAGE_DIR}\WinDivert64.sys"
   File "${STAGE_DIR}\Packet.dll"
+  File "${STAGE_DIR}\WebView2Loader.dll"
   File "${STAGE_DIR}\README-Windows.txt"
 
   ; 快捷方式安装到“所有用户”范围，避免管理员提权后只出现在管理员账户桌面
@@ -142,6 +143,7 @@ Section "Uninstall"
   Delete "$INSTDIR\wintun.dll"
   Delete "$INSTDIR\WinDivert64.sys"
   Delete "$INSTDIR\Packet.dll"
+  Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\README-Windows.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

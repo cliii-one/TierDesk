@@ -36,7 +36,9 @@ TierDesk 是 EasyTier 的异地组网管理工具，可在 Windows 电脑上加�
 
 七、常见问题
 - 安装时提示架构不匹配：请确认下载的安装包与系统架构一致（x64 或 ARM64）。
-- 窗口未弹出但浏览器打开了页面：系统缺少 WebView2 Runtime，安装后可恢复原生窗口体验。
+- 弹出提示“未检测到 WebView2 Runtime”并改用浏览器打开：请安装 Microsoft Edge WebView2 Runtime
+  （https://go.microsoft.com/fwlink/p/?LinkId=2124703），安装后重新打开 TierDesk 即可恢复原生窗口。
+- 其他原因导致窗口未弹出：查看 %APPDATA%\TierDesk\logs\manager.log，并把错误信息反馈给开发者。
 - 页面打不开：查看日志 %APPDATA%\TierDesk\logs\manager.log。
 - 创建网络失败：确认以管理员身份运行；检查日志页面的错误提示。
 - 杀毒软件提示危险：程序内置的 wintun.dll、WinDivert64.sys 是 EasyTier 内核所需的网络驱动组件，请允许或添加信任。
@@ -47,5 +49,6 @@ TierDesk 是 EasyTier 的异地组网管理工具，可在 Windows 电脑上加�
 - easytier-core.exe         EasyTier 组网内核
 - easytier-cli.exe          EasyTier 命令行工具
 - wintun.dll / WinDivert64.sys / Packet.dll  EasyTier 内核所需的网络驱动组件
+- WebView2Loader.dll        WebView2 窗口加载器（用于显示原生窗口）
 - Uninstall.exe             卸载程序
 - README-Windows.txt        本说明
