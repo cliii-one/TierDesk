@@ -59,68 +59,71 @@
       (platform.arch ? '<span class="about-arch-tag">' + ET.esc(platform.arch) + '</span>' : '');
 
     var html =
-      '<section class="about-hero">' +
-        '<div class="about-hero-top">' +
-          '<span class="about-logo">' + ET.icon('logo') + '</span>' +
-          '<div class="about-hero-text">' +
-            '<div class="about-eyebrow">EasyTier 异地组网管理应用</div>' +
-            '<h1 class="about-title">TierDesk</h1>' +
-            '<p class="about-tagline">一套代码同时支持飞牛 fnOS 与 Windows</p>' +
-          '</div>' +
-        '</div>' +
-        '<p class="about-desc">TierDesk 把 EasyTier 的组网能力做成开箱即用的图形界面：通过可视化表单配置网络、对端节点、子网代理与端口转发，实时查看流量曲线、连接拓扑、对端状态与 NAT 类型，并支持 WireGuard 手机扫码接入与临时凭证，让异地组网像使用普通软件一样简单。</p>' +
-        '<div class="about-inline-links">' +
-          '<a class="about-inline-link" href="' + REPO + '" target="_blank" rel="noopener noreferrer">' +
-            '<span class="about-inline-ic">' + ET.icon('github') + '</span>' +
-            '<span class="about-inline-text"><span class="about-inline-label">GitHub 仓库</span>' +
-            '<span class="about-inline-value">github.com/cliii-one/TierDesk</span></span>' +
-          '</a>' +
-          '<a class="about-inline-link" href="' + ISSUES + '" target="_blank" rel="noopener noreferrer">' +
-            '<span class="about-inline-ic">' + ET.icon('feedback') + '</span>' +
-            '<span class="about-inline-text"><span class="about-inline-label">问题反馈</span>' +
-            '<span class="about-inline-value">github.com/cliii-one/TierDesk/issues</span></span>' +
-          '</a>' +
-        '</div>' +
-      '</section>' +
+      '<div class="page-head"><div>' +
+        '<h1>关于</h1>' +
+        '<p class="page-sub">项目介绍、版本信息与致谢</p>' +
+      '</div></div>' +
 
-      '<section class="about-section">' +
-        '<div class="about-two-col">' +
-          '<article class="card about-info-card">' +
-            '<div class="card-head about-card-head">' +
-              '<div class="about-card-heading">' +
-                '<span class="about-card-icon">' + ET.icon('cpu') + '</span>' +
-                '<div><h2 class="about-card-title">运行信息</h2><p class="about-card-sub">当前版本与运行环境</p></div>' +
-              '</div>' +
+      '<div class="bento about-bento">' +
+        '<section class="about-hero card span-12">' +
+          '<div class="about-hero-top">' +
+            '<span class="about-logo">' + ET.icon('logo') + '</span>' +
+            '<div class="about-hero-text">' +
+              '<div class="about-eyebrow">EasyTier 异地组网管理应用</div>' +
+              '<h2 class="about-title">TierDesk</h2>' +
+              '<p class="about-tagline">让异地组网，回归简单</p>' +
             '</div>' +
-            '<dl class="about-info">' +
-              infoRow('refresh', '应用版本',
-                '<div class="about-version-line"><span class="about-mono">' + ET.esc(version) + '</span>' + updateButton('app') + '</div>') +
-              infoRow('server', 'EasyTier 内核',
-                '<div class="about-version-line"><span class="about-mono" title="' + ET.esc(core) + '">' + ET.esc(core) + '</span>' + updateButton('core') + '</div>') +
-              infoRow('globe', '主机名', '<span class="about-mono">' + ET.esc(m.hostname || '—') + '</span>') +
-              infoRow('grid', '运行平台', platformHtml) +
-              infoRow('file', '数据目录', dataDir
-                ? '<span class="about-datadir"><code class="about-mono">' + ET.esc(dataDir) + '</code>' +
-                  '<button type="button" class="icon-btn about-copy" data-about-action="copy-datadir" aria-label="复制数据目录" data-tip="复制数据目录">' + ET.icon('copy') + '</button></span>'
-                : '<span class="about-muted">—</span>') +
-            '</dl>' +
-          '</article>' +
-          '<article class="card about-credits">' +
-            '<div class="card-head about-card-head">' +
-              '<div class="about-card-heading">' +
-                '<span class="about-card-icon about-card-icon--accent">' + ET.icon('check') + '</span>' +
-                '<div><h2 class="about-card-title">致谢与许可</h2><p class="about-card-sub">开源项目与许可证说明</p></div>' +
-              '</div>' +
+          '</div>' +
+          '<div class="about-prose">' +
+            '<p>TierDesk 为 EasyTier 而生。它把网络配置、节点发现、子网代理与实时观测，收拢进一个克制而清晰的界面：不必背诵命令，也无需翻查文档，填好网络名称与密钥，剩下的交给它。启动之后，流量走向、连接拓扑、对端延迟与 NAT 类型尽收眼底——NAS 在书房，设备在千里之外，都像连在同一个局域网里。</p>' +
+            '<p>飞牛 fnOS 与 Windows 双端可用：NAS 上原生集成，桌面上即装即用。组网这件事，交给 TierDesk 就好。</p>' +
+          '</div>' +
+          '<div class="about-action-links">' +
+            '<a class="about-action-link" href="' + REPO + '" target="_blank" rel="noopener noreferrer">' +
+              ET.icon('github') + '<span>GitHub 仓库</span>' +
+            '</a>' +
+            '<a class="about-action-link" href="' + ISSUES + '" target="_blank" rel="noopener noreferrer">' +
+              ET.icon('feedback') + '<span>问题反馈</span>' +
+            '</a>' +
+          '</div>' +
+        '</section>' +
+
+        '<article class="card about-info-card span-7">' +
+          '<div class="card-head about-card-head">' +
+            '<div class="about-card-heading">' +
+              '<span class="about-card-icon">' + ET.icon('cpu') + '</span>' +
+              '<div><h2 class="about-card-title">运行信息</h2><p class="about-card-sub">当前版本与运行环境</p></div>' +
             '</div>' +
-            '<p class="about-credits-text">TierDesk 的组网能力来自开源项目 <a href="' + EASYTIER_REPO + '" target="_blank" rel="noopener noreferrer">EasyTier</a>：随包分发的 easytier-core / easytier-cli 负责虚拟网络建立、节点发现、路由与数据转发，TierDesk 负责提供图形化管理界面与配置管理。</p>' +
-            '<p class="about-credits-text">感谢 EasyTier 项目及其贡献者持续维护这一优秀的去中心化组网工具。</p>' +
-            '<div class="about-license-row">' +
-              '<span class="badge badge--neutral">MIT License</span>' +
-              '<span class="about-license-text">TierDesk 基于 MIT 许可证开源；EasyTier 内核遵循其原项目许可证（LGPL-3.0）。</span>' +
+          '</div>' +
+          '<dl class="about-info">' +
+            infoRow('refresh', '应用版本',
+              '<div class="about-version-line"><span class="about-mono">' + ET.esc(version) + '</span>' + updateButton('app') + '</div>') +
+            infoRow('server', 'EasyTier 内核',
+              '<div class="about-version-line"><span class="about-mono" title="' + ET.esc(core) + '">' + ET.esc(core) + '</span>' + updateButton('core') + '</div>') +
+            infoRow('globe', '主机名', '<span class="about-mono">' + ET.esc(m.hostname || '—') + '</span>') +
+            infoRow('grid', '运行平台', platformHtml) +
+            infoRow('file', '数据目录', dataDir
+              ? '<span class="about-datadir"><code class="about-mono">' + ET.esc(dataDir) + '</code>' +
+                '<button type="button" class="icon-btn about-copy" data-about-action="copy-datadir" aria-label="复制数据目录" data-tip="复制数据目录">' + ET.icon('copy') + '</button></span>'
+              : '<span class="about-muted">—</span>') +
+          '</dl>' +
+        '</article>' +
+
+        '<article class="card about-credits span-5">' +
+          '<div class="card-head about-card-head">' +
+            '<div class="about-card-heading">' +
+              '<span class="about-card-icon about-card-icon--accent">' + ET.icon('check') + '</span>' +
+              '<div><h2 class="about-card-title">致谢与许可</h2><p class="about-card-sub">开源项目与许可证说明</p></div>' +
             '</div>' +
-          '</article>' +
-        '</div>' +
-      '</section>';
+          '</div>' +
+          '<p class="about-credits-text">TierDesk 的组网能力来自开源项目 <a href="' + EASYTIER_REPO + '" target="_blank" rel="noopener noreferrer">EasyTier</a>：随包分发的 easytier-core / easytier-cli 负责虚拟网络建立、节点发现、路由与数据转发，TierDesk 负责提供图形化管理界面与配置管理。</p>' +
+          '<p class="about-credits-text">感谢 EasyTier 项目及其贡献者持续维护这一优秀的去中心化组网工具。</p>' +
+          '<div class="about-license-row">' +
+            '<span class="badge badge--neutral">MIT License</span>' +
+            '<span class="about-license-text">TierDesk 基于 MIT 许可证开源；EasyTier 内核遵循其原项目许可证（LGPL-3.0）。</span>' +
+          '</div>' +
+        '</article>' +
+      '</div>';
 
     root.innerHTML = html;
   }
