@@ -9,6 +9,28 @@
   // 两个目标的检测状态各自独立，点击一个按钮只检测对应的目标。
   var checking = { app: false, core: false };
 
+  // 平台支持列表：已支持的亮图标，未支持的置灰并标注“敬请期待”。
+  var PLATFORMS = [
+    { icon: 'fnos', name: '飞牛 fnOS', desc: '原生 .fpk 应用', status: '已支持', active: true },
+    { icon: 'windows', name: 'Windows', desc: '安装程序 · 原生窗口', status: '已支持', active: true },
+    { icon: 'ios', name: 'iOS', desc: '移动端', status: '敬请期待', active: false },
+    { icon: 'android', name: 'Android', desc: '移动端', status: '敬请期待', active: false },
+    { icon: 'apple', name: 'macOS', desc: '桌面端', status: '敬请期待', active: false }
+  ];
+
+  function platformItem(p) {
+    return (
+      '<li class="about-platform-item' + (p.active ? ' is-active' : ' is-soon') + '" data-tip="' + ET.esc(p.name + ' · ' + p.status) + '">' +
+      '<span class="about-platform-ic">' + ET.icon(p.icon) + '</span>' +
+      '<span class="about-platform-text">' +
+        '<span class="about-platform-name">' + ET.esc(p.name) + '</span>' +
+        '<span class="about-platform-desc">' + ET.esc(p.desc) + '</span>' +
+      '</span>' +
+      '<span class="about-platform-status">' + ET.esc(p.status) + '</span>' +
+      '</li>'
+    );
+  }
+
   function meta() {
     return ET.state.meta || {};
   }
@@ -61,6 +83,7 @@
     var html =
       '<div class="bento about-bento">' +
         '<section class="about-hero card span-12">' +
+          '<div class="about-hero-main">' +
           '<div class="about-hero-top">' +
             '<span class="about-logo">' + ET.icon('logo') + '</span>' +
             '<div class="about-hero-text">' +
@@ -81,6 +104,14 @@
               ET.icon('feedback') + '<span>问题反馈</span>' +
             '</a>' +
           '</div>' +
+          '</div>' +
+          '<aside class="about-platforms" aria-label="支持平台">' +
+            '<div class="about-platforms-head">' +
+              '<span class="about-platforms-title">支持平台</span>' +
+              '<span class="about-platforms-sub">更多终端，敬请期待</span>' +
+            '</div>' +
+            '<ul class="about-platform-list">' + PLATFORMS.map(platformItem).join('') + '</ul>' +
+          '</aside>' +
         '</section>' +
 
         '<article class="card about-info-card span-7">' +
