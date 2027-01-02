@@ -110,7 +110,7 @@ func fnosUpgradeScript(layout fnosLayout, workDir, stageDir, pkgPath, target, ol
 	fmt.Fprintf(&b, `#!/bin/sh
 # TierDesk 飞牛自升级脚本（由管理器生成）：停服 → 备份 → 替换 → 校验 → 启动；失败自动回滚。
 set -u
-export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 APPDEST=%s
 APP_ROOT=%s
@@ -147,6 +147,48 @@ start_service() {
     return $?
   fi
   return 1
+}
+
+# run_psql 以 postgres 身份连接飞牛应用中心数据库（仅 root 可用的本地 peer 认证）。
+run_psql() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 10 psql -h /var/run/postgresql -U postgres -d appcenter -X -q "$@"
+  else
+    psql -h /var/run/postgresql -U postgres -d appcenter -X -q "$@"
+  fi
+}
+
+# sync_appcenter_version 把应用中心数据库里记录的已安装版本更新为新版本，
+# 让应用中心界面显示正确的版本号。仅当数据库中的旧值等于升级前版本时才更新；
+# 任一步失败只记录日志，不影响应用本身的升级结果。
+sync_appcenter_version() {
+  if ! command -v psql >/dev/null 2>&1; then
+    log "未找到 psql，跳过应用中心版本同步"
+    return 0
+  fi
+  local col exists cur out
+  for col in version installed_version app_version; do
+    exists="$(run_psql -t -A -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='app' AND column_name='$col'" 2>>"$LOG")"
+    if [ "$exists" != "1" ]; then
+      continue
+    fi
+    cur="$(run_psql -t -A -c "SELECT \"$col\"::text FROM app WHERE app_name='$APPNAME' LIMIT 1" 2>>"$LOG")"
+    if [ "$cur" = "$OLD_VER" ]; then
+      if out="$(run_psql -c "UPDATE app SET \"$col\" = '$TARGET' WHERE app_name = '$APPNAME' AND \"$col\"::text = '$OLD_VER'" 2>&1)"; then
+        log "应用中心版本字段 $col 已更新：$OLD_VER → $TARGET（$out）"
+      else
+        log "应用中心版本字段 $col 更新失败（不影响升级）：$out"
+      fi
+    elif [ -n "$cur" ]; then
+      log "应用中心版本字段 $col 当前为 $cur，与升级前版本 $OLD_VER 不一致，跳过更新"
+    fi
+  done
+  local row cols
+  row="$(run_psql -t -A -c "SELECT row_to_json(a) FROM app a WHERE app_name='$APPNAME' LIMIT 1" 2>>"$LOG" || true)"
+  [ -n "$row" ] && log "应用中心当前记录：$row"
+  cols="$(run_psql -t -A -c "SELECT string_agg(column_name, ',') FROM information_schema.columns WHERE table_schema='public' AND table_name='app'" 2>>"$LOG" || true)"
+  [ -n "$cols" ] && log "应用中心 app 表字段：$cols"
+  return 0
 }
 
 restore_tree() {
@@ -249,7 +291,10 @@ if ! start_service; then
   fail "启动新版本失败"
 fi
 
-# 9) 成功：清理安装包、暂存目录与备份，写入成功结果
+# 9) 同步应用中心数据库中的已安装版本，避免应用中心显示旧版本号
+sync_appcenter_version
+
+# 10) 成功：清理安装包、暂存目录与备份，写入成功结果
 log "升级完成：$TARGET"
 rm -rf "$STAGE" "$BACKUP" "$PKG_FILE"
 echo 0 > "$RESULT"
