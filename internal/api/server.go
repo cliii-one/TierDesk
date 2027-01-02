@@ -70,6 +70,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/meta", s.handleMeta)
 	s.mux.HandleFunc("GET /api/updates", s.handleUpdates)
+	s.mux.HandleFunc("GET /api/memory", s.handleMemory)
 
 	// 运行态
 	s.mux.HandleFunc("GET /api/status", s.handleStatus)

@@ -9,6 +9,12 @@
   // 两个目标的检测状态各自独立，点击一个按钮只检测对应的目标。
   var checking = { app: false, core: false };
 
+  // 内存占用：由后端实时读取进程 RSS；进入关于页时获取，5 秒内复用结果避免重复请求。
+  var memory = null;
+  var memoryError = '';
+  var memoryLoading = false;
+  var memoryAt = 0;
+
   // 平台支持图标：已支持的亮色显示，未支持的置灰；悬停提示平台名称与状态。
   var PLATFORMS = [
     { icon: 'fnos', name: '飞牛 fnOS', status: '已支持', active: true },
@@ -75,6 +81,48 @@
     );
   }
 
+  // 把字节数格式化为易读的大小（B / KB / MB / GB）。
+  function formatBytes(n) {
+    n = Number(n) || 0;
+    if (n >= 1024 * 1024 * 1024) return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+    if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+    if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+    return Math.round(n) + ' B';
+  }
+
+  // 内存占用展示：显示总占用，悬停提示管理器与内核各自的明细。
+  function memoryValueHtml() {
+    if (memoryError) return '<span class="about-muted">' + ET.esc(memoryError) + '</span>';
+    if (!memory) return '<span class="about-muted">读取中…</span>';
+    if (memory.error) return '<span class="about-muted">' + ET.esc(memory.error) + '</span>';
+    var tip = '管理器 ' + formatBytes(memory.managerBytes || 0);
+    if (memory.kernelPid) tip += ' · 内核 ' + formatBytes(memory.kernelBytes || 0);
+    else tip += '（内核未运行）';
+    return '<span class="about-mono" data-tip="' + ET.esc(tip) + '">' +
+      ET.esc(formatBytes(memory.totalBytes || 0)) + '</span>';
+  }
+
+  // 获取当前 TierDesk 内存占用；短时间内复用上次结果，避免检测更新重渲染时重复请求。
+  function loadMemory() {
+    if (memoryLoading) return;
+    if (memory && Date.now() - memoryAt < 5000) return;
+    memoryLoading = true;
+    ET.api('api/memory')
+      .then(function (data) {
+        memory = data || null;
+        memoryError = '';
+        memoryLoading = false;
+        memoryAt = Date.now();
+        if (ET.state.tab === 'about') render();
+      })
+      .catch(function (e) {
+        memoryError = (e && e.message) || '读取内存占用失败';
+        memoryLoading = false;
+        memoryAt = Date.now();
+        if (ET.state.tab === 'about') render();
+      });
+  }
+
   function render() {
     var root = document.getElementById('aboutRoot');
     if (!root) return;
@@ -82,7 +130,6 @@
     var version = m.version ? 'v' + m.version : '—';
     var core = m.coreVersion || '—';
     var platform = platformInfo(m);
-    var dataDir = m.dataDir || '';
 
     var platformHtml =
       '<span class="about-platform-name">' + ET.esc(platform.name) + '</span>' +
@@ -128,12 +175,8 @@
               '<div class="about-version-line"><span class="about-mono">' + ET.esc(version) + '</span>' + updateButton('app') + '</div>') +
             infoRow('server', 'EasyTier 内核',
               '<div class="about-version-line"><span class="about-mono" title="' + ET.esc(core) + '">' + ET.esc(core) + '</span>' + updateButton('core') + '</div>') +
-            infoRow('globe', '主机名', '<span class="about-mono">' + ET.esc(m.hostname || '—') + '</span>') +
             infoRow('grid', '运行平台', platformHtml) +
-            infoRow('file', '数据目录', dataDir
-              ? '<span class="about-datadir"><code class="about-mono">' + ET.esc(dataDir) + '</code>' +
-                '<button type="button" class="icon-btn about-copy" data-about-action="copy-datadir" aria-label="复制数据目录" data-tip="复制数据目录">' + ET.icon('copy') + '</button></span>'
-              : '<span class="about-muted">—</span>') +
+            infoRow('activity', '内存占用', memoryValueHtml()) +
           '</dl>' +
         '</article>' +
 
@@ -154,6 +197,8 @@
       '</div>';
 
     root.innerHTML = html;
+    // 渲染后按需刷新内存占用（5 秒内复用缓存，不会循环请求）。
+    loadMemory();
   }
 
   // 弹窗展示检测结果：已是最新 / 发现新版本 / 检测失败。
@@ -231,9 +276,6 @@
         checkOne('app');
       } else if (action === 'check-core') {
         checkOne('core');
-      } else if (action === 'copy-datadir') {
-        var dir = meta().dataDir || '';
-        if (dir) ET.copyText(dir, '数据目录已复制');
       }
     });
     render();

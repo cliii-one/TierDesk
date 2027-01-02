@@ -3401,20 +3401,12 @@ input[type="password"]::-ms-clear {
 }
 
 .about-platform-row--soon .about-platform-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
   background: var(--surface-2);
   border-style: dashed;
   border-color: var(--border-strong);
   color: var(--text-faint);
   opacity: 0.68;
   box-shadow: none;
-}
-
-.about-platform-row--soon .about-platform-icon .ic {
-  width: 22px;
-  height: 22px;
 }
 
 .about-platform-row--soon .about-platform-icon:hover {
@@ -3592,31 +3584,6 @@ input[type="password"]::-ms-clear {
   vertical-align: 1px;
 }
 
-.about-datadir {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.about-datadir code {
-  max-width: 100%;
-  padding: 3px 8px;
-  border-radius: 8px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  overflow-wrap: anywhere;
-}
-
-.about-copy {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  padding: 0;
-}
-
 .about-credits-text {
   margin: 0 0 12px;
   font-size: 13px;
@@ -3722,8 +3689,7 @@ input[type="password"]::-ms-clear {
     text-align: left;
   }
 
-  .about-version-line,
-  .about-datadir {
+  .about-version-line {
     justify-content: flex-start;
   }
 }
