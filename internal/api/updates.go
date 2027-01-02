@@ -7,20 +7,19 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
 const (
 	// defaultGitHubBase 默认 GitHub 网页地址；国内网络可通过环境变量 TIERDESK_GITHUB_BASE 指向镜像。
 	defaultGitHubBase = "https://github.com"
-	// updateCacheTTL 更新检测结果缓存时间，避免频繁请求 GitHub。
+	// updateCacheTTL 单个目标更新检测结果的缓存时间，避免频繁请求 GitHub。
 	updateCacheTTL = 10 * time.Minute
 	// updateRequestTimeout 单次请求 GitHub 的超时时间。
 	updateRequestTimeout = 6 * time.Second
 )
 
-// updateStatus 是单个产品的版本检查结果。
+// updateStatus 是单个目标的版本检查结果。
 type updateStatus struct {
 	Current   string `json:"current"`
 	Latest    string `json:"latest"`
@@ -41,6 +40,12 @@ type releaseInfo struct {
 	HTMLURL string
 }
 
+// cachedUpdate 是单个目标的检测结果缓存（应用与内核各自独立）。
+type cachedUpdate struct {
+	status updateStatus
+	at     time.Time
+}
+
 // githubBase 返回 GitHub 网页地址，支持通过 TIERDESK_GITHUB_BASE 覆盖（如镜像或测试）。
 func githubBase() string {
 	if v := strings.TrimSpace(os.Getenv("TIERDESK_GITHUB_BASE")); v != "" {
@@ -59,6 +64,16 @@ func tagFromReleaseLocation(loc string) string {
 		return strings.TrimSpace(strings.TrimSuffix(tag, "/"))
 	}
 	return ""
+}
+
+// newUpdateClient 创建更新检测用的 HTTP 客户端：禁止自动跟随重定向，以便从 302 Location 读取最新 tag。
+func newUpdateClient() *http.Client {
+	return &http.Client{
+		Timeout: updateRequestTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 // fetchLatestRelease 查询指定仓库的最新正式版版本号。
@@ -153,69 +168,72 @@ func friendlyUpdateError(err error) string {
 	}
 }
 
-// fetchUpdates 并发查询 TierDesk 与 EasyTier 的最新版本并比较。
-func fetchUpdates(ctx context.Context, appVersion, coreVersion string) updatesResponse {
-	// 禁止自动跟随重定向：需要从 302 Location 中读取最新版本 tag。
-	client := &http.Client{
-		Timeout: updateRequestTimeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
+// updateRepo 返回目标对应的 GitHub 仓库。
+func updateRepo(kind string) string {
+	if kind == "core" {
+		return "EasyTier/EasyTier"
 	}
-	var (
-		wg                sync.WaitGroup
-		appInfo, coreInfo releaseInfo
-		appErr, coreErr   error
-	)
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		appInfo, appErr = fetchLatestRelease(ctx, client, "cliii-one/TierDesk")
-	}()
-	go func() {
-		defer wg.Done()
-		coreInfo, coreErr = fetchLatestRelease(ctx, client, "EasyTier/EasyTier")
-	}()
-	wg.Wait()
+	return "cliii-one/TierDesk"
+}
 
-	out := updatesResponse{
-		App:  updateStatus{Current: appVersion},
-		Core: updateStatus{Current: coreVersion},
+// checkUpdate 检测单个目标（app 或 core）的最新版本，带各自独立的缓存。
+// force 为 true 时忽略缓存重新请求。
+func (s *Server) checkUpdate(ctx context.Context, kind, current string, force bool) updateStatus {
+	s.updateMu.Lock()
+	cached := s.updateAppCache
+	if kind == "core" {
+		cached = s.updateCoreCache
 	}
-	if appErr != nil {
-		out.App.Error = friendlyUpdateError(appErr)
+	if !force && !cached.at.IsZero() && time.Since(cached.at) < updateCacheTTL {
+		st := cached.status
+		s.updateMu.Unlock()
+		return st
+	}
+	s.updateMu.Unlock()
+
+	st := updateStatus{Current: current}
+	info, err := fetchLatestRelease(ctx, newUpdateClient(), updateRepo(kind))
+	if err != nil {
+		st.Error = friendlyUpdateError(err)
 	} else {
-		out.App.Latest = strings.TrimPrefix(strings.TrimSpace(appInfo.TagName), "v")
-		out.App.HasUpdate = compareVersions(appInfo.TagName, appVersion) > 0
-		out.App.URL = appInfo.HTMLURL
+		st.Latest = strings.TrimPrefix(strings.TrimSpace(info.TagName), "v")
+		st.HasUpdate = compareVersions(info.TagName, current) > 0
+		st.URL = info.HTMLURL
 	}
-	if coreErr != nil {
-		out.Core.Error = friendlyUpdateError(coreErr)
+
+	s.updateMu.Lock()
+	if kind == "core" {
+		s.updateCoreCache = cachedUpdate{status: st, at: time.Now()}
 	} else {
-		out.Core.Latest = strings.TrimPrefix(strings.TrimSpace(coreInfo.TagName), "v")
-		out.Core.HasUpdate = compareVersions(coreInfo.TagName, coreVersion) > 0
-		out.Core.URL = coreInfo.HTMLURL
+		s.updateAppCache = cachedUpdate{status: st, at: time.Now()}
 	}
-	return out
+	s.updateMu.Unlock()
+	return st
 }
 
 // handleUpdates 返回应用与 EasyTier 内核的最新版本检查结果。
-// 默认使用 10 分钟缓存；带 ?force=1 时忽略缓存重新检测（页面手动点击“检测更新”）。
+// 支持 target=app|core 只检测单个目标（默认 all 检测两者）；force=1 忽略缓存强制刷新。
 func (s *Server) handleUpdates(w http.ResponseWriter, r *http.Request) {
-	force := r.URL.Query().Get("force") == "1"
-	s.updateMu.Lock()
-	if !force && !s.updateCacheAt.IsZero() && time.Since(s.updateCacheAt) < updateCacheTTL {
-		cached := s.updateCache
-		s.updateMu.Unlock()
-		writeJSON(w, http.StatusOK, cached)
+	q := r.URL.Query()
+	target := strings.ToLower(strings.TrimSpace(q.Get("target")))
+	if target == "" {
+		target = "all"
+	}
+	if target != "all" && target != "app" && target != "core" {
+		writeError(w, http.StatusBadRequest, "invalid_target", "target 参数只能是 app 或 core")
 		return
 	}
-	s.updateMu.Unlock()
+	force := q.Get("force") == "1"
 
-	resp := fetchUpdates(r.Context(), s.cfg.Version, s.cfg.CoreVersion)
-	s.updateMu.Lock()
-	s.updateCache = resp
-	s.updateCacheAt = time.Now()
-	s.updateMu.Unlock()
+	resp := updatesResponse{
+		App:  updateStatus{Current: s.cfg.Version},
+		Core: updateStatus{Current: s.cfg.CoreVersion},
+	}
+	if target == "all" || target == "app" {
+		resp.App = s.checkUpdate(r.Context(), "app", s.cfg.Version, force)
+	}
+	if target == "all" || target == "core" {
+		resp.Core = s.checkUpdate(r.Context(), "core", s.cfg.CoreVersion, force)
+	}
 	writeJSON(w, http.StatusOK, resp)
 }

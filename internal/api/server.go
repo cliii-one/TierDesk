@@ -46,9 +46,9 @@ type Server struct {
 	routes  routeCache
 
 	// 更新检测缓存（见 updates.go）
-	updateMu      sync.Mutex
-	updateCache   updatesResponse
-	updateCacheAt time.Time
+	updateMu        sync.Mutex
+	updateAppCache  cachedUpdate
+	updateCoreCache cachedUpdate
 }
 
 // NewServer 创建 API 服务并注册路由。
