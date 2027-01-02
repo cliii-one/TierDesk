@@ -178,7 +178,7 @@
     if (!modal || installPollTimer) return;
     var target = latest;
     var startedAt = Date.now();
-    var restartSeen = false;
+    var lastOkAt = Date.now();
 
     setModalTitle(modal, '正在更新');
     if (modal.footer) modal.footer.innerHTML = '';
@@ -268,8 +268,8 @@
         }
         ET.api('api/updates/install/status')
           .then(function (st) {
+            lastOkAt = Date.now();
             if (!st || st.stage === 'idle') return; // 新实例已启动但版本尚未就绪，继续等待
-            if (st.stage === 'installing' || st.stage === 'done') restartSeen = true;
             if (st.stage === 'failed') {
               fail(st.error || '安装失败');
               return;
@@ -277,8 +277,8 @@
             if (document.body.contains(modal.overlay)) renderInstallProgress(modal, st, target);
           })
           .catch(function () {
-            // 安装期间服务重启会短暂连不上，继续等待；长时间连不上才判定失败
-            if (!restartSeen && Date.now() - startedAt > 60000) {
+            // 安装期间服务停止与重启会短暂连不上，继续等待；持续连不上 45 秒才判定失败
+            if (Date.now() - lastOkAt > 45000) {
               fail('无法连接更新服务，请检查应用状态后重试。');
             }
           });

@@ -214,7 +214,8 @@ appcenter-cli install-fpk /path/to/tierdesk_<version>_<arm|x86>.fpk
 
 #### 升级与卸载
 
-- **升级**：在「关于」页点击「检测更新」，发现新版本后点击「立即更新」即可自动下载、校验并调用应用中心完成升级，升级后配置与运行数据保留；也可以在应用中心选择新版本 `.fpk` 覆盖安装。
+- **升级**：在「关于」页点击「检测更新」，发现新版本后点击「立即更新」，TierDesk 会自动下载并校验安装包，停服备份后替换程序与 manifest、校验新版本并重启，启动失败会自动回滚到旧版本，配置与运行数据保留；也可以在应用中心选择新版本 `.fpk` 覆盖安装。
+- 注意：0.3.1 及更早版本的飞牛端更新逻辑无法真正替换版本，首次升级到 0.3.2 需先在应用中心手动覆盖安装一次，之后的版本即可在应用内直接更新。
 - **卸载**：在应用中心卸载会清空应用数据；卸载前请先备份数据目录下的 `configs/`（见「数据目录」）。
 
 ## 使用
@@ -257,7 +258,7 @@ ACL、自定义 DNS、对端 `peer_public_key`、子网代理 `allow` 等嵌套�
 - 「关于」页展示品牌介绍、支持平台（飞牛 fnOS、Windows 已支持，iOS、Android、macOS 敬请期待）、运行信息（应用版本、EasyTier 内核版本、运行平台、实时内存占用）与致谢许可。
 - 内存占用为 TierDesk 管理器进程与运行中的 EasyTier 内核进程的常驻内存（RSS）之和，由后端实时读取进程统计（Linux 读取 `/proc/<pid>/statm`，Windows 调用 `GetProcessMemoryInfo`）；停留关于页期间每 2 秒自动刷新，悬停可查看管理器与内核各自的明细。
 - 应用版本与 EasyTier 内核的「检测更新」彼此独立：点击哪个就只检测哪个，结果用弹窗提示，点击右上角 `×` 关闭。应用发现新版本时提供「立即更新」与「前往下载」；内核新版本当前仅提示，升级将在后续版本支持。
-- 应用内更新流程：自动下载当前平台与架构的安装包并校验 SHA-256（优先取 GitHub Release 附件摘要，取不到时读取 `SHA256SUMS.txt`）；校验失败立即中止并清理文件。飞牛版调用应用中心 `appcenter-cli install-fpk` 升级，Windows 版静默运行安装程序并在完成后自动启动新版；更新进度、安装日志与结果保存在数据目录 `updates/` 下。
+- 应用内更新流程：自动下载当前平台与架构的安装包并校验 SHA-256（优先取 GitHub Release 附件摘要，取不到时读取 `SHA256SUMS.txt`）；校验失败立即中止并清理文件。飞牛版解包校验后停服、备份并替换程序与 manifest，通过 `cmd/main stop/start` 完成重启，失败自动回滚并恢复旧版本；Windows 版静默运行安装程序并在完成后自动启动新版。更新进度、安装日志与结果（`install.result`、`install.target`、`install.error`）保存在数据目录 `updates/` 下。
 - 检测目标为各自 GitHub 仓库的最新 Release，内核当前版本实时读取随包 `easytier-core --version`，不依赖写死的版本号。
 
 ### 运行与日志
@@ -310,7 +311,7 @@ curl -s http://127.0.0.1:18080/api/memory   # 当前管理器与内核的内存�
 
 生产模式经统一网关访问，需要带身份请求头，例如 `X-Trim-Userid: 1000`、`X-Trim-Isadmin: true`。
 
-本地调试应用内更新时，可用 `TIERDESK_APPCENTER_CLI` 指定替身的 `appcenter-cli` 命令，并用 `TIERDESK_GITHUB_BASE`、`TIERDESK_GITHUB_API_BASE` 指向模拟发布服务，避免触发真实升级。
+本地调试应用内更新时，可用 `TIERDESK_GITHUB_BASE`、`TIERDESK_GITHUB_API_BASE` 指向模拟发布服务，并在临时目录模拟飞牛安装布局后设置 `TRIM_APPNAME`、`TRIM_APPDEST`、`TRIM_PKGVAR`（可选 `TRIM_APP_ROOT`）指向该目录，避免触发真实升级。
 
 单元测试文件（`*_test.go`）按仓库约定不提交到 GitHub，需要时在本地保留并运行：
 

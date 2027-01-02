@@ -116,6 +116,88 @@ func (j *updateInstallJob) progress(downloaded, total int64) {
 	}
 }
 
+// platformInstallResult 是平台安装流程落盘的结果（升级脚本在管理器重启前后都可读取）。
+type platformInstallResult struct {
+	Done    bool   // 结果文件是否已生成（false 表示仍在安装）
+	OK      bool   // 是否安装成功
+	Version string // 目标版本
+	Detail  string // 成功提示或失败原因
+}
+
+// clearInstallResult 清理上次安装留下的结果文件。
+func (s *Server) clearInstallResult() {
+	dir := s.updateWorkDir()
+	for _, name := range []string{"install.result", "install.target", "install.error"} {
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+}
+
+// readPlatformInstallResult 读取安装结果文件：
+//   - install.result：0 成功 / 1 失败；
+//   - install.target：目标版本号；
+//   - install.error：失败原因（可选，取不到时回退到安装日志尾部）。
+func readPlatformInstallResult(workDir string) platformInstallResult {
+	raw, err := os.ReadFile(filepath.Join(workDir, "install.result"))
+	if err != nil {
+		return platformInstallResult{}
+	}
+	code := strings.TrimSpace(string(raw))
+	if code != "0" && code != "1" {
+		return platformInstallResult{}
+	}
+	res := platformInstallResult{Done: true, OK: code == "0"}
+	if b, err := os.ReadFile(filepath.Join(workDir, "install.target")); err == nil {
+		res.Version = strings.TrimSpace(string(b))
+	}
+	if res.OK {
+		res.Detail = "升级完成，正在重启服务…"
+		return res
+	}
+	if b, err := os.ReadFile(filepath.Join(workDir, "install.error")); err == nil {
+		res.Detail = terseMessage(string(b))
+	}
+	if res.Detail == "" {
+		if b, err := os.ReadFile(filepath.Join(workDir, "install.log")); err == nil {
+			res.Detail = terseMessage(string(b))
+		}
+	}
+	if res.Detail == "" {
+		res.Detail = "安装失败，请前往下载页面手动安装新版本"
+	}
+	return res
+}
+
+// terseMessage 压缩日志为单行短消息（最多 240 个字符，保留末尾关键信息）。
+func terseMessage(raw string) string {
+	fields := strings.Fields(strings.ReplaceAll(raw, "\r", "\n"))
+	if len(fields) == 0 {
+		return ""
+	}
+	msg := strings.Join(fields, " ")
+	const maxLen = 240
+	if len(msg) > maxLen {
+		msg = "…" + msg[len(msg)-maxLen:]
+	}
+	return msg
+}
+
+// installResultStatus 把落盘结果转换为接口状态，供重启后的新管理器实例返回给前端。
+func installResultStatus(res platformInstallResult, currentVersion string) updateInstallStatus {
+	st := updateInstallStatus{
+		CurrentVersion: currentVersion,
+		TargetVersion:  res.Version,
+		Percent:        100,
+	}
+	if res.OK {
+		st.Stage = installStageDone
+		st.Message = res.Detail
+	} else {
+		st.Stage = installStageFailed
+		st.Error = res.Detail
+	}
+	return st
+}
+
 // githubAPIBase 返回 GitHub API 地址，支持通过 TIERDESK_GITHUB_API_BASE 覆盖（如镜像或测试）。
 func githubAPIBase() string {
 	if v := strings.TrimSpace(os.Getenv("TIERDESK_GITHUB_API_BASE")); v != "" {
@@ -343,6 +425,7 @@ func (s *Server) handleUpdateInstall(w http.ResponseWriter, r *http.Request) {
 		Message:        "正在获取最新版本…",
 	}}
 	s.installJob = job
+	s.clearInstallResult()
 	s.installMu.Unlock()
 
 	go s.runUpdateInstall(job)
@@ -355,20 +438,26 @@ func (s *Server) handleUpdateInstallStatus(w http.ResponseWriter, r *http.Reques
 	job := s.installJob
 	s.installMu.Unlock()
 	if job == nil {
+		// 安装流程会停止并启动管理器：新实例没有内存任务，读取落盘结果返回给前端。
+		res := readPlatformInstallResult(s.updateWorkDir())
+		if res.Done {
+			writeJSON(w, http.StatusOK, installResultStatus(res, s.cfg.Version))
+			return
+		}
 		writeJSON(w, http.StatusOK, updateInstallStatus{Stage: installStageIdle, CurrentVersion: s.cfg.Version})
 		return
 	}
 	st := job.snapshot()
 	if st.Stage == installStageInstalling {
-		if done, ok, detail := readPlatformInstallResult(s.updateWorkDir()); done {
-			if ok {
+		if res := readPlatformInstallResult(s.updateWorkDir()); res.Done {
+			if res.OK {
 				job.update(func(x *updateInstallStatus) {
 					x.Stage = installStageDone
 					x.Percent = 100
-					x.Message = detail
+					x.Message = res.Detail
 				})
 			} else {
-				job.fail(detail)
+				job.fail(res.Detail)
 			}
 			st = job.snapshot()
 		}
@@ -442,9 +531,9 @@ func (s *Server) runUpdateInstall(job *updateInstallJob) {
 		x.Percent = 100
 		x.Message = "正在安装更新，TierDesk 将自动重启…"
 	})
-	if err := s.startPlatformInstall(filePath); err != nil {
+	if err := s.startPlatformInstall(filePath, latest); err != nil {
 		s.logUpdate("启动安装失败：%v", err)
-		job.fail("启动安装程序失败：" + err.Error())
+		job.fail("启动安装失败：" + err.Error())
 		return
 	}
 	s.logUpdate("已启动安装流程")
