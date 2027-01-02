@@ -140,6 +140,9 @@
           <button id="tab-logs" class="tab" role="tab" data-tab="logs" aria-selected="false" aria-controls="page-logs" tabindex="-1">
             <svg class="ic" aria-hidden="true"><use href="#i-file"></use></svg><span>日志</span>
           </button>
+          <button id="tab-about" class="tab" role="tab" data-tab="about" aria-selected="false" aria-controls="page-about" tabindex="-1">
+            <svg class="ic" aria-hidden="true"><use href="#i-info"></use></svg><span>关于</span>
+          </button>
         </nav>
 
         <div class="topbar-meta">
@@ -221,6 +224,10 @@
           </div>
         </section>
       </section>
+
+      <section id="page-about" class="page" role="tabpanel" aria-labelledby="tab-about">
+        <div id="aboutRoot"></div>
+      </section>
     </main>
 
     <div id="toastHost" class="toast-host" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -235,6 +242,7 @@
     <script src="wg.js"></script>
     <script src="credentials.js"></script>
     <script src="logs.js"></script>
+    <script src="about.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

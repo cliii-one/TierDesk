@@ -928,11 +928,11 @@
 
   function parseHash() {
     var h = String(location.hash || '').replace(/^#/, '');
-    return ['overview', 'configs', 'wg', 'credentials', 'logs'].indexOf(h) >= 0 ? h : 'overview';
+    return ['overview', 'configs', 'wg', 'credentials', 'logs', 'about'].indexOf(h) >= 0 ? h : 'overview';
   }
 
   function switchTab(tab, initial) {
-    if (['overview', 'configs', 'wg', 'credentials', 'logs'].indexOf(tab) < 0) tab = 'overview';
+    if (['overview', 'configs', 'wg', 'credentials', 'logs', 'about'].indexOf(tab) < 0) tab = 'overview';
     if (state.tab === 'wg' && tab !== 'wg') window.WG.hideAddress();
     state.tab = tab;
     if (tab !== 'overview') syncTrafficPoll();
@@ -965,6 +965,8 @@
       refreshStatus(true);
     } else if (tab === 'logs') {
       ET.logs.load(true, true);
+    } else if (tab === 'about') {
+      if (window.About) window.About.render();
     }
   }
 
@@ -1081,6 +1083,7 @@
     bindGlobals();
     if (window.WG && window.WG.init) window.WG.init($('wgRoot'));
     if (window.Credentials && window.Credentials.init) window.Credentials.init($('credentialsRoot'));
+    if (window.About && window.About.init) window.About.init($('aboutRoot'));
     try {
       state.meta = await ET.api('api/meta');
     } catch (e) {

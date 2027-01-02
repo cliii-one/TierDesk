@@ -108,6 +108,7 @@ func main() {
 		GatewayPrefix: prefix,
 		DevMode:       devMode,
 		WebFS:         webFS,
+		DataDir:       dataDir,
 	}, store, sup, cli, coreBin)
 
 	// 监听：桌面模式与开发模式用本机 TCP，飞牛生产模式用统一网关 Unix Socket。

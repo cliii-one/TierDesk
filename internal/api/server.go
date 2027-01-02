@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"path"
+	"runtime"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ type Config struct {
 	GatewayPrefix string // 统一网关公开前缀，如 /app/tierdesk
 	DevMode       bool   // 开发模式（--dev-addr）：跳过网关身份头校验
 	WebFS         fs.FS  // 内嵌前端静态资源
+	DataDir       string // 运行数据目录（关于页展示）
 }
 
 // Server 聚合 API 依赖与路由。
@@ -210,6 +212,9 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"coreVersion":   s.cfg.CoreVersion,
 		"hostname":      s.cfg.Hostname,
 		"gatewayPrefix": s.cfg.GatewayPrefix,
+		"os":            runtime.GOOS,
+		"arch":          runtime.GOARCH,
+		"dataDir":       s.cfg.DataDir,
 	})
 }
 
@@ -221,6 +226,7 @@ var staticFiles = map[string]string{
 	"wg.js":          "text/javascript; charset=utf-8",
 	"credentials.js": "text/javascript; charset=utf-8",
 	"logs.js":        "text/javascript; charset=utf-8",
+	"about.js":       "text/javascript; charset=utf-8",
 	"app.js":         "text/javascript; charset=utf-8",
 	"style.css":      "text/css; charset=utf-8",
 	"favicon.svg":    "image/svg+xml",
