@@ -255,7 +255,7 @@ ACL、自定义 DNS、对端 `peer_public_key`、子网代理 `allow` 等嵌套�
 ### 关于与更新检测
 
 - 「关于」页展示品牌介绍、支持平台（飞牛 fnOS、Windows 已支持，iOS、Android、macOS 敬请期待）、运行信息（应用版本、EasyTier 内核版本、运行平台、实时内存占用）与致谢许可。
-- 内存占用为 TierDesk 管理器进程与运行中的 EasyTier 内核进程的常驻内存（RSS）之和，由后端实时读取进程统计（Linux 读取 `/proc/<pid>/statm`，Windows 调用 `GetProcessMemoryInfo`），悬停可查看管理器与内核各自的明细。
+- 内存占用为 TierDesk 管理器进程与运行中的 EasyTier 内核进程的常驻内存（RSS）之和，由后端实时读取进程统计（Linux 读取 `/proc/<pid>/statm`，Windows 调用 `GetProcessMemoryInfo`）；停留关于页期间每 2 秒自动刷新，悬停可查看管理器与内核各自的明细。
 - 应用版本与 EasyTier 内核的「检测更新」彼此独立：点击哪个就只检测哪个，结果用弹窗提示，点击右上角 `×` 关闭。应用发现新版本时提供「立即更新」与「前往下载」；内核新版本当前仅提示，升级将在后续版本支持。
 - 应用内更新流程：自动下载当前平台与架构的安装包并校验 SHA-256（优先取 GitHub Release 附件摘要，取不到时读取 `SHA256SUMS.txt`）；校验失败立即中止并清理文件。飞牛版调用应用中心 `appcenter-cli install-fpk` 升级，Windows 版静默运行安装程序并在完成后自动启动新版；更新进度、安装日志与结果保存在数据目录 `updates/` 下。
 - 检测目标为各自 GitHub 仓库的最新 Release，内核当前版本实时读取随包 `easytier-core --version`，不依赖写死的版本号。

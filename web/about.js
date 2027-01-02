@@ -9,11 +9,13 @@
   // 两个目标的检测状态各自独立，点击一个按钮只检测对应的目标。
   var checking = { app: false, core: false };
 
-  // 内存占用：由后端实时读取进程 RSS；进入关于页时获取，5 秒内复用结果避免重复请求。
+  // 内存占用：由后端实时读取进程 RSS；停留关于页期间每 2 秒刷新一次，直接更新数值不重绘整页。
   var memory = null;
   var memoryError = '';
   var memoryLoading = false;
   var memoryAt = 0;
+  var memoryTimer = null;
+  var MEMORY_POLL_MS = 2000;
 
   // 应用内更新轮询定时器；同一时间只允许一个更新流程。
   var installPollTimer = null;
@@ -294,22 +296,45 @@
       });
   }
 
-  // 内存占用展示：显示总占用，悬停提示管理器与内核各自的明细。
-  function memoryValueHtml() {
-    if (memoryError) return '<span class="about-muted">' + ET.esc(memoryError) + '</span>';
-    if (!memory) return '<span class="about-muted">读取中…</span>';
-    if (memory.error) return '<span class="about-muted">' + ET.esc(memory.error) + '</span>';
+  // 汇总当前内存占用的展示文本与悬停明细。
+  function memorySnapshot() {
+    if (memoryError) return { text: memoryError, tip: '', muted: true };
+    if (!memory) return { text: '读取中…', tip: '', muted: true };
+    if (memory.error) return { text: memory.error, tip: '', muted: true };
     var tip = '管理器 ' + formatBytes(memory.managerBytes || 0);
     if (memory.kernelPid) tip += ' · 内核 ' + formatBytes(memory.kernelBytes || 0);
     else tip += '（内核未运行）';
-    return '<span class="about-mono" data-tip="' + ET.esc(tip) + '">' +
-      ET.esc(formatBytes(memory.totalBytes || 0)) + '</span>';
+    return { text: formatBytes(memory.totalBytes || 0), tip: tip, muted: false };
   }
 
-  // 获取当前 TierDesk 内存占用；短时间内复用上次结果，避免检测更新重渲染时重复请求。
-  function loadMemory() {
+  // 内存占用展示：显示总占用，悬停提示管理器与内核各自的明细。
+  function memoryValueHtml() {
+    var view = memorySnapshot();
+    if (view.muted) {
+      return '<span class="about-muted" data-about-memory>' + ET.esc(view.text) + '</span>';
+    }
+    return '<span class="about-mono" data-about-memory data-tip="' + ET.esc(view.tip) + '">' +
+      ET.esc(view.text) + '</span>';
+  }
+
+  // 仅更新内存占用这一行的数值与悬停提示，不重绘整页，避免闪烁并保留滚动与弹窗状态。
+  function updateMemoryDom() {
+    var el = document.querySelector('#aboutRoot [data-about-memory]');
+    if (!el) return;
+    var view = memorySnapshot();
+    el.textContent = view.text;
+    el.className = view.muted ? 'about-muted' : 'about-mono';
+    if (view.muted) el.removeAttribute('data-tip');
+    else el.setAttribute('data-tip', view.tip);
+  }
+
+  function isAboutActive() {
+    return ET.state.tab === 'about';
+  }
+
+  // 请求一次内存占用并原地刷新数值；失败时显示原因，下一轮轮询会自动恢复。
+  function fetchMemory() {
     if (memoryLoading) return;
-    if (memory && Date.now() - memoryAt < 5000) return;
     memoryLoading = true;
     ET.api('api/memory')
       .then(function (data) {
@@ -317,14 +342,43 @@
         memoryError = '';
         memoryLoading = false;
         memoryAt = Date.now();
-        if (ET.state.tab === 'about') render();
+        if (isAboutActive()) updateMemoryDom();
       })
       .catch(function (e) {
         memoryError = (e && e.message) || '读取内存占用失败';
         memoryLoading = false;
         memoryAt = Date.now();
-        if (ET.state.tab === 'about') render();
+        if (isAboutActive()) updateMemoryDom();
       });
+  }
+
+  // 进入关于页时获取内存占用；5 秒内复用上次结果，避免检测更新重渲染时重复请求。
+  function loadMemory() {
+    if (memory && Date.now() - memoryAt < 5000) {
+      updateMemoryDom();
+      return;
+    }
+    fetchMemory();
+  }
+
+  function stopMemoryPoll() {
+    if (memoryTimer) {
+      clearInterval(memoryTimer);
+      memoryTimer = null;
+    }
+  }
+
+  // 停留关于页期间定时刷新内存占用；切到其他页签时自动停止，回到关于页重新启动。
+  function startMemoryPoll() {
+    if (memoryTimer) return;
+    memoryTimer = setInterval(function () {
+      if (!isAboutActive()) {
+        stopMemoryPoll();
+        return;
+      }
+      if (document.hidden) return;
+      fetchMemory();
+    }, MEMORY_POLL_MS);
   }
 
   function render() {
@@ -401,8 +455,9 @@
       '</div>';
 
     root.innerHTML = html;
-    // 渲染后按需刷新内存占用（5 秒内复用缓存，不会循环请求）。
+    // 渲染后按需刷新内存占用，并启动停留期间的定时刷新。
     loadMemory();
+    startMemoryPoll();
   }
 
   // 弹窗展示检测结果：已是最新 / 发现新版本 / 检测失败。
@@ -486,6 +541,10 @@
 
   function init(root) {
     if (!root) return;
+    // 从后台切回前台时立即刷新一次，避免等待下一个轮询周期。
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && isAboutActive()) fetchMemory();
+    });
     root.addEventListener('click', function (e) {
       var target = e.target && e.target.closest ? e.target.closest('[data-about-action]') : null;
       if (!target) return;
