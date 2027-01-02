@@ -32,9 +32,10 @@ jobs:
         run: |
           set -euo pipefail
           should_build=true
-          # 仅对 main 分支推送做去重判断：若当前提交已被版本标签 vVERSION 指向，
+          # 仅对 main 分支的推送事件做去重判断：若当前提交已被版本标签 vVERSION 指向，
           # 说明标签触发的那次工作流会（或已经）完成构建与发布，这里直接跳过。
-          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+          # 手动运行（workflow_dispatch）始终构建，不参与去重。
+          if [ "${GITHUB_REF}" = "refs/heads/main" ] && [ "${GITHUB_EVENT_NAME}" = "push" ]; then
             VERSION="$(tr -d '[:space:]' < VERSION)"
             # 注：标签是附注标签，需用 ^{} 剥离到提交哈希再与当前提交比较。
             if timeout 30 git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}^{}" 2>/dev/null | grep -qF "${GITHUB_SHA}"; then
