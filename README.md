@@ -124,6 +124,7 @@ Windows 版默认以原生窗口运行（WebView2，Windows 11 自带；Windows 
 
 - 推送到 `main`、推送 `v*` 标签或手动运行时，工作流会安装 Go 和 fnpack 1.3.4，构建飞牛 ARM / x86 两个 `.fpk` 以及 Windows x64 / ARM64 两个 `.zip`，并上传到 Actions Artifacts。
 - 推送 `v*` 标签时，要求标签名和 `VERSION` 一致，并且 `CHANGELOG.md` 里有对应版本的章节。构建成功后自动创建 GitHub Release，把 `.fpk` 与 Windows `.zip` 作为附件，Release 说明取该版本的更新内容。
+- **避免重复构建**：发版时 `main` 与标签指向同一提交。普通推送 `main` 构建一次；发版时由标签事件负责构建与发布，`main` 事件的 `gate` 步骤检测到当前提交已被 `v<VERSION>` 标签指向时会直接跳过，不会把同一版本构建两次。
 - 签名是可选的。在仓库的 Actions Secrets 里配置 `FNOS_DEVELOPER_KEY`（`developer.key`）和 `FNOS_DEVELOPER_CRT`（`developer.crt`），内容可以是 PEM 文本或 base64 单行。配置后会用 `--signed` 构建，没配置则产出未签名包。
 
 证书、私钥、构建产物、测试文件等都写进了 `.gitignore`，不要提交到仓库：
@@ -136,8 +137,15 @@ Windows 版默认以原生窗口运行（WebView2，Windows 11 自带；Windows 
 发布新版本：
 
 1. 更新 `VERSION`、`fpk/manifest` 的 `version` 和 `changelog`，并在 `CHANGELOG.md` 顶部添加本次版本章节；
-2. 提交并推送到 `main`；
-3. 打标签推送，例如 `git tag v0.1.46 && git push origin v0.1.46`。
+2. 提交到 `main`；
+3. 打标签并与 `main` 一起推送（同一提交只触发一次有效构建），例如：
+
+   ```bash
+   git tag -a v0.2.0 -m "TierDesk v0.2.0"
+   git push origin main v0.2.0
+   ```
+
+   若分两次推送，请先推标签再推 `main`，`main` 的构建会自动跳过。
 
 ## 安装
 
