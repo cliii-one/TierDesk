@@ -67,13 +67,9 @@ func tagFromReleaseLocation(loc string) string {
 }
 
 // newUpdateClient 创建更新检测用的 HTTP 客户端：禁止自动跟随重定向，以便从 302 Location 读取最新 tag。
+// 使用统一的传输层，支持环境变量代理与 Windows 系统代理。
 func newUpdateClient() *http.Client {
-	return &http.Client{
-		Timeout: updateRequestTimeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	return newUpdateHTTPClient(updateRequestTimeout, true)
 }
 
 // fetchLatestRelease 查询指定仓库的最新正式版版本号。

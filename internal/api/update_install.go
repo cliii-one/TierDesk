@@ -2,8 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -249,8 +247,7 @@ func fetchAssetFromAPI(ctx context.Context, version, assetName string) (updateAs
 	}
 	req.Header.Set("User-Agent", "TierDesk")
 	req.Header.Set("Accept", "application/vnd.github+json")
-	client := &http.Client{Timeout: updateMetaTimeout}
-	resp, err := client.Do(req)
+	resp, err := newUpdateHTTPClient(updateMetaTimeout, false).Do(req)
 	if err != nil {
 		return updateAsset{}, err
 	}
@@ -293,8 +290,7 @@ func fetchChecksumDigest(ctx context.Context, version, assetName string) (string
 		return "", err
 	}
 	req.Header.Set("User-Agent", "TierDesk")
-	client := &http.Client{Timeout: updateMetaTimeout}
-	resp, err := client.Do(req)
+	resp, err := newUpdateHTTPClient(updateMetaTimeout, false).Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -321,7 +317,7 @@ func parseChecksum(data []byte, assetName string) (string, error) {
 			continue
 		}
 		sum := strings.ToLower(fields[0])
-		if len(sum) == sha256.Size*2 && isHexString(sum) {
+		if len(sum) == 64 && isHexString(sum) {
 			return sum, nil
 		}
 	}
@@ -525,7 +521,7 @@ func (s *Server) runUpdateInstall(job *updateInstallJob) {
 	}
 	s.logUpdate("安装包已校验：%s", filePath)
 
-	// 4) 调用平台安装流程（飞牛：appcenter-cli；Windows：静默安装程序）。
+	// 4) 调用平台安装流程（飞牛：内置自升级脚本；Windows：静默运行安装程序）。
 	job.update(func(x *updateInstallStatus) {
 		x.Stage = installStageInstalling
 		x.Percent = 100
@@ -537,93 +533,4 @@ func (s *Server) runUpdateInstall(job *updateInstallJob) {
 		return
 	}
 	s.logUpdate("已启动安装流程")
-}
-
-// downloadUpdateAsset 下载安装包到目标路径并校验 SHA-256。
-// 先写入 .part 临时文件，校验通过后再重命名，避免半成品被安装。
-func (s *Server) downloadUpdateAsset(ctx context.Context, job *updateInstallJob, asset updateAsset, destPath string) error {
-	partPath := destPath + ".part"
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
-	if err != nil {
-		return errors.New("下载安装包失败，请检查网络后重试")
-	}
-	req.Header.Set("User-Agent", "TierDesk")
-	client := &http.Client{Timeout: updateDownloadTimeout}
-	resp, err := client.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return errors.New("下载安装包超时，请检查网络后重试")
-		}
-		return errors.New("下载安装包失败，请检查网络后重试")
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("下载安装包失败（HTTP %d）", resp.StatusCode)
-	}
-	total := asset.Size
-	if resp.ContentLength > 0 {
-		total = resp.ContentLength
-	}
-	job.update(func(x *updateInstallStatus) {
-		x.Stage = installStageDownloading
-		x.Total = total
-		x.Message = "正在下载安装包…"
-	})
-
-	f, err := os.OpenFile(partPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return errors.New("无法写入更新目录，请检查磁盘权限")
-	}
-	hasher := sha256.New()
-	buf := make([]byte, 64*1024)
-	var written int64
-	for {
-		n, readErr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, werr := f.Write(buf[:n]); werr != nil {
-				_ = f.Close()
-				return errors.New("写入安装包失败，请检查磁盘空间")
-			}
-			_, _ = hasher.Write(buf[:n])
-			written += int64(n)
-			job.progress(written, total)
-		}
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			_ = f.Close()
-			if ctx.Err() != nil {
-				return errors.New("下载安装包超时，请检查网络后重试")
-			}
-			return errors.New("下载安装包中断，请检查网络后重试")
-		}
-	}
-	if err := f.Close(); err != nil {
-		return errors.New("保存安装包失败，请检查磁盘空间")
-	}
-	if total > 0 && written != total {
-		return errors.New("安装包下载不完整，请重试")
-	}
-
-	// 校验阶段：对比下载内容的 SHA-256 与发布方提供的摘要。
-	job.update(func(x *updateInstallStatus) {
-		x.Stage = installStageVerifying
-		x.Percent = 100
-		x.Downloaded = written
-		x.Total = written
-		x.Message = "正在校验安装包完整性…"
-	})
-	if asset.Digest == "" {
-		return errors.New("未找到安装包校验信息，无法安全更新")
-	}
-	got := hex.EncodeToString(hasher.Sum(nil))
-	if !strings.EqualFold(got, asset.Digest) {
-		s.logUpdate("SHA-256 不匹配：期望 %s，实际 %s", asset.Digest, got)
-		return errors.New("安装包校验失败（SHA-256 不匹配），已取消更新")
-	}
-	if err := os.Rename(partPath, destPath); err != nil {
-		return errors.New("保存安装包失败，请检查磁盘权限")
-	}
-	return nil
 }

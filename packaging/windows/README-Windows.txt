@@ -40,6 +40,9 @@ TierDesk 是 EasyTier 的异地组网管理工具，可在 Windows 电脑上加�
   （https://go.microsoft.com/fwlink/p/?LinkId=2124703），安装后重新打开 TierDesk 即可恢复原生窗口。
 - 其他原因导致窗口未弹出：查看 %APPDATA%\TierDesk\logs\manager.log，并把错误信息反馈给开发者。
 - 页面打不开：查看日志 %APPDATA%\TierDesk\logs\manager.log。
+- 应用内更新下载失败：先确认网络可访问 GitHub；如使用代理，请在“设置 → 网络和 Internet → 代理”中启用系统代理，
+  或设置 HTTPS_PROXY 环境变量。更新会自动重试并尝试备用线路，详细错误见 %APPDATA%\TierDesk\updates\update.log；
+  也可以点击“前往下载”手动安装新版本。
 - 创建网络失败：确认以管理员身份运行；检查日志页面的错误提示。
 - 杀毒软件提示危险：程序内置的 wintun.dll、WinDivert64.sys 是 EasyTier 内核所需的网络驱动组件，请允许或添加信任。
 - ARM64 版本说明：WinDivert 驱动暂不支持 ARM64，因此 ARM64 版的可选 faketcp 协议不可用（其余功能正常）。

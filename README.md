@@ -260,6 +260,7 @@ ACL、自定义 DNS、对端 `peer_public_key`、子网代理 `allow` 等嵌套�
 - 应用版本与 EasyTier 内核的「检测更新」彼此独立：点击哪个就只检测哪个，结果用弹窗提示，点击右上角 `×` 关闭。应用发现新版本时提供「立即更新」与「前往下载」；内核新版本当前仅提示，升级将在后续版本支持。
 - 应用内更新流程：自动下载当前平台与架构的安装包并校验 SHA-256（优先取 GitHub Release 附件摘要，取不到时读取 `SHA256SUMS.txt`）；校验失败立即中止并清理文件。飞牛版解包校验后停服、备份并替换程序与 manifest，通过 `cmd/main stop/start` 完成重启，失败自动回滚并恢复旧版本；Windows 版静默运行安装程序并在完成后自动启动新版。更新进度、安装日志与结果（`install.result`、`install.target`、`install.error`）保存在数据目录 `updates/` 下。
 - 检测目标为各自 GitHub 仓库的最新 Release，内核当前版本实时读取随包 `easytier-core --version`，不依赖写死的版本号。
+- 下载与网络：更新下载支持断点续传与失败重试；直连 GitHub Release 失败时会自动尝试备用镜像（安装包必须通过发布方 SHA-256 校验才会安装），也可通过环境变量 `TIERDESK_GITHUB_MIRROR` 指定自定义镜像并优先尝试。Windows 版会自动识别系统代理（设置 → 网络和 Internet → 代理），也支持 `HTTPS_PROXY` / `HTTP_PROXY` 环境变量；每次下载尝试与底层错误记录在数据目录 `updates/update.log`。
 
 ### 运行与日志
 

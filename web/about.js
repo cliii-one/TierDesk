@@ -201,7 +201,7 @@
       setModalTitle(modal, '更新失败');
       modal.body.innerHTML =
         '<p class="about-modal-text">更新失败：' + ET.esc(msg) + '</p>' +
-        '<p class="about-modal-text about-muted">可以重试，或点击「前往下载」手动安装新版本。</p>';
+        '<p class="about-modal-text about-muted">可以重试，或点击「前往下载」手动安装新版本；如使用代理，请确认代理可正常访问 GitHub。</p>';
       if (modal.footer) {
         modal.footer.innerHTML = '';
         var retry = document.createElement('button');
