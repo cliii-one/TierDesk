@@ -1,8 +1,8 @@
 appname               = tierdesk
-version               = 0.1.49
+version               = 0.1.50
 display_name          = TierDesk
-desc                  = 飞牛 fnOS 上的 EasyTier 组网管理工具，可配置节点、子网代理和端口转发，查看实时流量与连接拓扑，支持 WireGuard 扫码接入。
-changelog             = 0.1.49：精简高级配置字段，配置表单只保留常用高级选项，移除「协议与性能」「高级网络与路由」「安全模式与接入控制」分组及实例名称、网络命名空间、公网 IPv6 分配、自定义 STUN 服务器等不常用字段；行为开关中正向优化项默认启用、限制/禁用类默认关闭，方便新手开箱即用；IPv6 与 DHCPv6 改为自动分配开关置顶、开启时隐藏手动虚拟 IPv6；逐项对照 EasyTier v2.7.2 文档订正配置校验（监听地址、IPv4/IPv6 与 DHCP 网段、端口转发与 WireGuard 地址、DERP 规则、socks5_proxy 写法等）；精简配置提示文案；未在表单展示的字段在「高级 TOML」中仍原样保留。
+desc                  = 飞牛 fnOS 上的 EasyTier 异地组网管理应用：浏览器配置网络与子网代理，实时查看流量、拓扑与对端状态，支持手机 WireGuard 扫码接入。
+changelog             = 0.1.50：重写项目介绍并新增「项目特色」；安装说明按环境要求、安装步骤、权限说明、升级与卸载整理；安装向导改为「欢迎使用 TierDesk」「使用说明」两步，覆盖首次使用、WireGuard 手机接入与权限数据说明；同步更新应用简介。
 source                = thirdparty
 platform              = arm
 os_min_version        = 1.1.3100

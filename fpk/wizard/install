@@ -1,22 +1,35 @@
 [
   {
+    "stepTitle": "欢迎使用 TierDesk",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "TierDesk 是飞牛 fnOS 上的 EasyTier 异地组网管理应用。安装完成后，在飞牛桌面点击 TierDesk 图标即可打开使用：把 NAS 与手机、电脑等设备加入同一个虚拟网络，随时远程访问 NAS 与家中局域网。"
+      },
+      {
+        "type": "tips",
+        "helpText": "应用以原生方式安装，不依赖 Docker，随包携带官方 EasyTier v2.7.2 内核，支持 ARM64 与 x86_64 两种架构。"
+      },
+      {
+        "type": "tips",
+        "helpText": "主要功能：可视化组网配置、实时流量与连接拓扑、对端状态与 NAT 类型、子网代理与端口转发、WireGuard 手机扫码接入、多配置管理与重启自动恢复。"
+      }
+    ]
+  },
+  {
     "stepTitle": "使用说明",
     "items": [
       {
         "type": "tips",
-        "helpText": "TierDesk 通过飞牛统一网关访问。安装完成后在飞牛桌面打开应用即可。"
+        "helpText": "首次使用：打开应用 → 在「配置」页新建配置，填写网络名称与网络密钥（同一网络的所有节点需保持一致）→ 按需添加对端节点与子网代理 → 保存后到「概览」页启动。"
       },
       {
         "type": "tips",
-        "helpText": "从旧版迁移：新包拥有独立数据目录，请先备份旧版高级 TOML 配置，停止旧应用，再到 TierDesk 的配置页导入。确认新网络正常前请勿卸载旧应用。"
+        "helpText": "手机接入：编辑配置并开启「WireGuard 接入」，添加客户端后保存并启动，再进入「WireGuard」页扫码或导出配置。外网使用时需在路由器放行或转发 UDP 11013 端口。"
       },
       {
         "type": "tips",
-        "helpText": "应用以 root 身份运行，用于创建 TUN 虚拟网卡与路由，仅适用于本机手动安装；它不会修改系统默认网关。"
-      },
-      {
-        "type": "tips",
-        "helpText": "如需手机通过 WireGuard 客户端接入，请在应用内的配置编辑页打开“WireGuard 接入”，保存并启动后在 WireGuard 页扫码/导出配置。"
+        "helpText": "权限与数据：应用以 root 身份运行，仅用于创建 TUN 虚拟网卡与路由，不会修改系统默认网关。配置保存在应用数据目录 /vol*/@appdata/tierdesk/，卸载会清空数据，卸载前请先备份（复制 configs 目录即可）。"
       }
     ]
   }
