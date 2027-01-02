@@ -1,4 +1,4 @@
-/* 关于页：项目介绍、运行信息（应用与内核更新检测各自独立）与致谢许可。只读展示，不修改任何配置。 */
+/* 关于页：品牌介绍、运行信息（应用与内核更新检测各自独立）与致谢许可。只读展示，不修改任何配置。 */
 (function (ET) {
   'use strict';
 
@@ -13,14 +13,27 @@
     return ET.state.meta || {};
   }
 
-  function platformLabel(m) {
-    if (m.os === 'windows') return 'Windows 桌面版';
-    if (m.os === 'linux') return '飞牛 fnOS / Linux';
-    return m.os ? String(m.os) : '—';
+  // 平台名称与架构分开显示，避免出现「飞牛 fnOS / Linux linux / arm64」这种重复。
+  function platformInfo(m) {
+    if (m.os === 'windows') return { name: 'Windows 桌面版', arch: archLabel(m.arch) };
+    if (m.os === 'linux') return { name: '飞牛 fnOS', arch: archLabel(m.arch) };
+    return { name: m.os ? String(m.os) : '—', arch: archLabel(m.arch) };
   }
 
-  function infoRow(label, valueHtml) {
-    return '<div class="about-info-row"><dt>' + ET.esc(label) + '</dt><dd>' + valueHtml + '</dd></div>';
+  function archLabel(arch) {
+    if (!arch) return '';
+    if (arch === 'amd64' || arch === 'x86_64') return 'x64';
+    if (arch === 'arm64' || arch === 'aarch64') return 'ARM64';
+    return String(arch);
+  }
+
+  function infoRow(iconName, label, valueHtml) {
+    return (
+      '<div class="about-info-row">' +
+      '<dt><span class="about-info-ic">' + ET.icon(iconName) + '</span><span>' + ET.esc(label) + '</span></dt>' +
+      '<dd>' + valueHtml + '</dd>' +
+      '</div>'
+    );
   }
 
   function updateButton(kind) {
@@ -38,21 +51,21 @@
     var m = meta();
     var version = m.version ? 'v' + m.version : '—';
     var core = m.coreVersion || '—';
-    var coreShort = core !== '—' ? ET.fmt.shortCore(core) : '—';
-    var osArch = [m.os, m.arch].filter(Boolean).join(' / ') || '—';
+    var platform = platformInfo(m);
     var dataDir = m.dataDir || '';
 
+    var platformHtml =
+      '<span class="about-platform-name">' + ET.esc(platform.name) + '</span>' +
+      (platform.arch ? '<span class="about-arch-tag">' + ET.esc(platform.arch) + '</span>' : '');
+
     var html =
-      '<section class="about-hero card">' +
+      '<section class="about-hero">' +
         '<div class="about-hero-top">' +
           '<span class="about-logo">' + ET.icon('logo') + '</span>' +
           '<div class="about-hero-text">' +
-            '<div class="about-title-row">' +
-              '<h1 class="about-title">TierDesk</h1>' +
-              '<span class="badge badge--info">' + ET.esc(version) + '</span>' +
-              '<span class="badge badge--neutral">EasyTier ' + ET.esc(coreShort) + '</span>' +
-            '</div>' +
-            '<p class="about-tagline">EasyTier 异地组网管理应用 · 一套代码同时支持飞牛 fnOS 与 Windows</p>' +
+            '<div class="about-eyebrow">EasyTier 异地组网管理应用</div>' +
+            '<h1 class="about-title">TierDesk</h1>' +
+            '<p class="about-tagline">一套代码同时支持飞牛 fnOS 与 Windows</p>' +
           '</div>' +
         '</div>' +
         '<p class="about-desc">TierDesk 把 EasyTier 的组网能力做成开箱即用的图形界面：通过可视化表单配置网络、对端节点、子网代理与端口转发，实时查看流量曲线、连接拓扑、对端状态与 NAT 类型，并支持 WireGuard 手机扫码接入与临时凭证，让异地组网像使用普通软件一样简单。</p>' +
@@ -73,22 +86,32 @@
       '<section class="about-section">' +
         '<div class="about-two-col">' +
           '<article class="card about-info-card">' +
-            '<div class="card-head"><h2 class="card-title">' + ET.icon('cpu') + '<span>运行信息</span></h2></div>' +
+            '<div class="card-head about-card-head">' +
+              '<div class="about-card-heading">' +
+                '<span class="about-card-icon">' + ET.icon('cpu') + '</span>' +
+                '<div><h2 class="about-card-title">运行信息</h2><p class="about-card-sub">当前版本与运行环境</p></div>' +
+              '</div>' +
+            '</div>' +
             '<dl class="about-info">' +
-              infoRow('应用版本',
+              infoRow('refresh', '应用版本',
                 '<div class="about-version-line"><span class="about-mono">' + ET.esc(version) + '</span>' + updateButton('app') + '</div>') +
-              infoRow('EasyTier 内核',
+              infoRow('server', 'EasyTier 内核',
                 '<div class="about-version-line"><span class="about-mono" title="' + ET.esc(core) + '">' + ET.esc(core) + '</span>' + updateButton('core') + '</div>') +
-              infoRow('主机名', '<span class="about-mono">' + ET.esc(m.hostname || '—') + '</span>') +
-              infoRow('运行平台', '<span>' + ET.esc(platformLabel(m)) + '</span>' + (osArch !== '—' ? ' <span class="about-mono about-muted">' + ET.esc(osArch) + '</span>' : '')) +
-              infoRow('数据目录', dataDir
+              infoRow('globe', '主机名', '<span class="about-mono">' + ET.esc(m.hostname || '—') + '</span>') +
+              infoRow('grid', '运行平台', platformHtml) +
+              infoRow('file', '数据目录', dataDir
                 ? '<span class="about-datadir"><code class="about-mono">' + ET.esc(dataDir) + '</code>' +
                   '<button type="button" class="icon-btn about-copy" data-about-action="copy-datadir" aria-label="复制数据目录" data-tip="复制数据目录">' + ET.icon('copy') + '</button></span>'
                 : '<span class="about-muted">—</span>') +
             '</dl>' +
           '</article>' +
           '<article class="card about-credits">' +
-            '<div class="card-head"><h2 class="card-title">' + ET.icon('check') + '<span>致谢与许可</span></h2></div>' +
+            '<div class="card-head about-card-head">' +
+              '<div class="about-card-heading">' +
+                '<span class="about-card-icon about-card-icon--accent">' + ET.icon('check') + '</span>' +
+                '<div><h2 class="about-card-title">致谢与许可</h2><p class="about-card-sub">开源项目与许可证说明</p></div>' +
+              '</div>' +
+            '</div>' +
             '<p class="about-credits-text">TierDesk 的组网能力来自开源项目 <a href="' + EASYTIER_REPO + '" target="_blank" rel="noopener noreferrer">EasyTier</a>：随包分发的 easytier-core / easytier-cli 负责虚拟网络建立、节点发现、路由与数据转发，TierDesk 负责提供图形化管理界面与配置管理。</p>' +
             '<p class="about-credits-text">感谢 EasyTier 项目及其贡献者持续维护这一优秀的去中心化组网工具。</p>' +
             '<div class="about-license-row">' +
@@ -148,10 +171,12 @@
         footer.appendChild(closeButton());
       }
     } else {
+      var currentRaw = isApp ? (meta().version || '') : (meta().coreVersion || '');
       var current = isApp
         ? '当前版本 v' + (meta().version || '—')
         : '当前内核 ' + (meta().coreVersion || '—');
-      var latest = st.latest ? '（最新 v' + ET.esc(st.latest) + '）' : '';
+      // 仅在版本号与当前一致时补充展示；本地版本比线上更新（如开发版）时不显示旧版本号。
+      var latest = st.latest && currentRaw === st.latest ? '（v' + ET.esc(st.latest) + '）' : '';
       bodyHtml = '<p class="about-modal-text">当前已是最新版本' + latest + '，' + ET.esc(current) + '。</p>';
       footer.appendChild(closeButton());
     }
