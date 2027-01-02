@@ -95,9 +95,25 @@
     return Math.round(n) + ' B';
   }
 
+  // 精简内核版本展示：2.7.2-2d5d1c9e-20261223 → 2.7.2-20261223（去掉中间的提交哈希）。
+  function shortCoreVersion(v) {
+    var s = String(v || '').trim();
+    if (!s) return '—';
+    var parts = s.split('-');
+    if (parts.length >= 3 && /^\d{8}$/.test(parts[parts.length - 1])) {
+      return parts[0] + '-' + parts[parts.length - 1];
+    }
+    return s;
+  }
+
   // 当前环境是否支持应用内更新（飞牛 fnOS 与 Windows 为 true）。
   function canSelfUpdate() {
     return String(meta().canSelfUpdate) === 'true';
+  }
+
+  // 当前环境是否支持 EasyTier 内核在线更新。
+  function canUpdateCore() {
+    return String(meta().canUpdateCore) === 'true';
   }
 
   function setModalTitle(modal, text) {
@@ -106,16 +122,19 @@
   }
 
   // 更新进度视图：版本号、阶段文字、进度条、已下载大小与提示。
-  function installProgressHtml(latest) {
+  function installProgressHtml(latest, isCore) {
+    var hint = isCore
+      ? '更新内核时若网络正在运行会短暂断开并自动恢复，完成后页面会自动刷新。'
+      : '安装过程中 TierDesk 会短暂重启，页面会自动重新加载，请保持打开。';
     return (
       '<div class="about-update-progress">' +
         '<div class="about-update-head">' +
           '<span class="about-update-version">v' + ET.esc(latest) + '</span>' +
-          '<span class="about-update-stage" data-update-stage>正在获取最新版本…</span>' +
+          '<span class="about-update-stage" data-update-stage>' + (isCore ? '正在获取最新稳定版内核…' : '正在获取最新版本…') + '</span>' +
         '</div>' +
         '<div class="about-update-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-update-bar></span></div>' +
         '<div class="about-update-meta"><span data-update-detail>准备中</span><span data-update-size></span></div>' +
-        '<p class="about-update-hint" data-update-hint>安装过程中 TierDesk 会短暂重启，页面会自动重新加载，请保持打开。</p>' +
+        '<p class="about-update-hint" data-update-hint>' + hint + '</p>' +
       '</div>'
     );
   }
@@ -132,7 +151,7 @@
   }
 
   // 按后端状态刷新弹窗中的进度条与文字。
-  function renderInstallProgress(modal, st, latest) {
+  function renderInstallProgress(modal, st, latest, isCore) {
     var body = modal && modal.body;
     if (!body) return;
     var stageEl = body.querySelector('[data-update-stage]');
@@ -169,20 +188,23 @@
     if (sizeEl) sizeEl.textContent = size;
     var hintEl = body.querySelector('[data-update-hint]');
     if (hintEl && stage === 'installing') {
-      hintEl.textContent = '正在安装并重启 TierDesk，页面会自动重新加载，请稍候…';
+      hintEl.textContent = isCore
+        ? '正在替换内核并重启网络，完成后页面会自动刷新，请稍候…'
+        : '正在安装并重启 TierDesk，页面会自动重新加载，请稍候…';
     }
   }
 
-  // 应用内更新：启动后端下载/校验/安装任务，轮询进度，并在服务重启到新版本后刷新页面。
-  function startInstall(modal, latest, downloadUrl) {
+  // 安装更新（应用或内核）：启动后端任务、轮询进度，完成后刷新页面。
+  function startInstall(modal, kind, latest, downloadUrl) {
     if (!modal || installPollTimer) return;
+    var isCore = kind === 'core';
     var target = latest;
     var startedAt = Date.now();
     var lastOkAt = Date.now();
 
-    setModalTitle(modal, '正在更新');
+    setModalTitle(modal, isCore ? '正在更新内核' : '正在更新');
     if (modal.footer) modal.footer.innerHTML = '';
-    modal.body.innerHTML = installProgressHtml(target);
+    modal.body.innerHTML = installProgressHtml(target, isCore);
 
     function stopPoll() {
       if (installPollTimer) {
@@ -208,7 +230,7 @@
         retry.type = 'button';
         retry.className = 'btn btn--primary';
         retry.textContent = '重试';
-        retry.addEventListener('click', function () { startInstall(modal, target, downloadUrl); });
+        retry.addEventListener('click', function () { startInstall(modal, kind, target, downloadUrl); });
         modal.footer.appendChild(retry);
         if (downloadUrl) {
           var link = document.createElement('a');
@@ -222,20 +244,20 @@
       }
     }
 
-    // 成功：展示完成状态并刷新页面（飞牛网关与浏览器会直接加载新版前端）。
+    // 成功：展示完成状态并刷新页面（应用重启或内核更新后重新加载都会拿到最新版本）。
     function succeed() {
       stopPoll();
       if (!document.body.contains(modal.overlay)) {
-        if (ET.toast) ET.toast('已更新到 v' + target + '，正在重新加载…', 'success');
+        if (ET.toast) ET.toast((isCore ? '内核已更新到 v' : '已更新到 v') + target + '，正在重新加载…', 'success');
         setTimeout(function () { location.reload(); }, 600);
         return;
       }
-      setModalTitle(modal, '更新完成');
+      setModalTitle(modal, isCore ? '内核更新完成' : '更新完成');
       modal.body.innerHTML =
         '<div class="about-update-progress">' +
           '<div class="about-update-head">' +
             '<span class="about-update-version">v' + ET.esc(target) + '</span>' +
-            '<span class="about-update-stage">更新完成，正在重新加载…</span>' +
+            '<span class="about-update-stage">' + (isCore ? '内核已更新，正在刷新页面…' : '更新完成，正在重新加载…') + '</span>' +
           '</div>' +
           '<div class="about-update-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span style="width:100%"></span></div>' +
         '</div>';
@@ -243,7 +265,7 @@
       setTimeout(function () { location.reload(); }, 900);
     }
 
-    // 查询当前服务版本，判断是否已重启为新版本。
+    // 查询当前服务版本，判断应用是否已重启为新版本。
     function checkVersion() {
       return fetch('api/meta', { credentials: 'same-origin', cache: 'no-store' })
         .then(function (res) {
@@ -256,38 +278,51 @@
         .catch(function () { return false; });
     }
 
-    function tick() {
-      checkVersion().then(function (isNew) {
-        if (isNew) {
-          succeed();
-          return;
-        }
-        if (Date.now() - startedAt > 180000) {
-          fail('更新超时，请重新打开 TierDesk 或前往下载页面手动安装。');
-          return;
-        }
-        ET.api('api/updates/install/status')
-          .then(function (st) {
-            lastOkAt = Date.now();
-            if (!st || st.stage === 'idle') return; // 新实例已启动但版本尚未就绪，继续等待
-            if (st.stage === 'failed') {
-              fail(st.error || '安装失败');
+    function pollStatus(isNewApp) {
+      if (isNewApp) {
+        succeed();
+        return;
+      }
+      if (Date.now() - startedAt > 180000) {
+        fail('更新超时，请重新打开 TierDesk 或前往下载页面手动安装。');
+        return;
+      }
+      ET.api('api/updates/install/status')
+        .then(function (st) {
+          lastOkAt = Date.now();
+          if (!st || st.stage === 'idle') return; // 服务重启中或新实例尚未写出结果，继续等待
+          if (st.stage === 'failed') {
+            fail(st.error || '安装失败');
+            return;
+          }
+          if (st.stage === 'done') {
+            // 内核更新不重启管理器，直接以 done 作为完成信号；应用更新则由 checkVersion 确认重启成功
+            if (isCore) {
+              succeed();
               return;
             }
-            if (document.body.contains(modal.overlay)) renderInstallProgress(modal, st, target);
-          })
-          .catch(function () {
-            // 安装期间服务停止与重启会短暂连不上，继续等待；持续连不上 45 秒才判定失败
-            if (Date.now() - lastOkAt > 45000) {
-              fail('无法连接更新服务，请检查应用状态后重试。');
-            }
-          });
-      });
+          }
+          if (document.body.contains(modal.overlay)) renderInstallProgress(modal, st, target, isCore);
+        })
+        .catch(function () {
+          // 安装期间服务停止与重启会短暂连不上，继续等待；持续连不上 45 秒才判定失败
+          if (Date.now() - lastOkAt > 45000) {
+            fail('无法连接更新服务，请检查应用状态后重试。');
+          }
+        });
     }
 
-    ET.api('api/updates/install', { method: 'POST' })
+    function tick() {
+      if (isCore) {
+        pollStatus(false);
+        return;
+      }
+      checkVersion().then(pollStatus);
+    }
+
+    ET.api('api/updates/install?target=' + encodeURIComponent(kind), { method: 'POST' })
       .then(function (st) {
-        if (document.body.contains(modal.overlay)) renderInstallProgress(modal, st || {}, target);
+        if (document.body.contains(modal.overlay)) renderInstallProgress(modal, st || {}, target, isCore);
         installPollTimer = setInterval(tick, 700);
         tick();
       })
@@ -432,7 +467,8 @@
             infoRow('refresh', '应用版本',
               '<div class="about-version-line"><span class="about-mono">' + ET.esc(version) + '</span>' + updateButton('app') + '</div>') +
             infoRow('server', 'EasyTier 内核',
-              '<div class="about-version-line"><span class="about-mono" title="' + ET.esc(core) + '">' + ET.esc(core) + '</span>' + updateButton('core') + '</div>') +
+              '<div class="about-version-line"><span class="about-mono" title="' + ET.esc(core) + '">' + ET.esc(shortCoreVersion(core)) + '</span>' +
+              '<span class="about-channel-tag">稳定版</span>' + updateButton('core') + '</div>') +
             infoRow('grid', '运行平台', platformHtml) +
             infoRow('activity', '内存占用', memoryValueHtml()) +
           '</dl>' +
@@ -476,44 +512,46 @@
     } else if (st.hasUpdate) {
       var currentText = isApp
         ? '当前版本 v' + (meta().version || '—')
-        : '当前内核 ' + (meta().coreVersion || '—');
-      if (isApp) {
-        var selfUpdate = canSelfUpdate();
-        bodyHtml = '<p class="about-modal-text">发现新版本 <strong>v' + ET.esc(st.latest) + '</strong>（' + ET.esc(currentText) + '）。</p>' +
-          '<p class="about-modal-text about-muted">' + (selfUpdate
-            ? '将自动下载安装包、校验 SHA-256 并完成安装，安装完成后 TierDesk 会自动重启。'
-            : '当前环境不支持应用内自动安装，请前往下载页面手动安装。') + '</p>';
-        footer = document.createElement('div');
-        if (selfUpdate) {
-          var updateBtn = document.createElement('button');
-          updateBtn.type = 'button';
-          updateBtn.className = 'btn btn--primary';
-          updateBtn.textContent = '立即更新';
-          updateBtn.addEventListener('click', function () {
-            startInstall(modal, st.latest, st.url);
-          });
-          footer.appendChild(updateBtn);
-        }
-        if (st.url) {
-          var link = document.createElement('a');
-          link.className = selfUpdate ? 'btn btn--ghost' : 'btn btn--primary';
-          link.href = st.url;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = '前往下载';
-          footer.appendChild(link);
-        }
-      } else {
-        bodyHtml = '<p class="about-modal-text">发现新版本 <strong>v' + ET.esc(st.latest) + '</strong>（' + ET.esc(currentText) + '）。</p>' +
-          '<p class="about-modal-text about-muted">内核升级将在后续版本支持，当前仅提示新版本。</p>';
+        : '当前内核 ' + shortCoreVersion(meta().coreVersion || '—');
+      var online = isApp ? canSelfUpdate() : canUpdateCore();
+      var hint = isApp
+        ? (online
+          ? '将自动下载安装包、校验 SHA-256 并完成安装，安装完成后 TierDesk 会自动重启。'
+          : '当前环境不支持应用内自动安装，请前往下载页面手动安装。')
+        : (online
+          ? '将自动下载官方稳定版内核、校验 SHA-256 后替换并重启内核；如网络正在运行会短暂断开并自动恢复。'
+          : '当前环境不支持内核在线更新，请前往下载页面手动选择对应架构的内核包。');
+      bodyHtml = '<p class="about-modal-text">发现新版本 <strong>v' + ET.esc(st.latest) + '</strong>（' + ET.esc(currentText) + '）。</p>' +
+        '<p class="about-modal-text about-muted">' + hint + '</p>';
+      footer = document.createElement('div');
+      if (online) {
+        var updateBtn = document.createElement('button');
+        updateBtn.type = 'button';
+        updateBtn.className = 'btn btn--primary';
+        updateBtn.textContent = '立即更新';
+        updateBtn.addEventListener('click', function () {
+          startInstall(modal, kind, st.latest, st.url);
+        });
+        footer.appendChild(updateBtn);
+      }
+      if (st.url) {
+        var link = document.createElement('a');
+        link.className = online ? 'btn btn--ghost' : 'btn btn--primary';
+        link.href = st.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = '前往下载';
+        footer.appendChild(link);
       }
     } else {
       var currentRaw = isApp ? (meta().version || '') : (meta().coreVersion || '');
+      // 内核完整版本带提交哈希与日期，取第一段主版本与线上比较。
+      var currentBase = String(currentRaw || '').split('-')[0];
       var current = isApp
         ? '当前版本 v' + (meta().version || '—')
-        : '当前内核 ' + (meta().coreVersion || '—');
-      // 仅在版本号与当前一致时补充展示；本地版本比线上更新（如开发版）时不显示旧版本号。
-      var latest = st.latest && currentRaw === st.latest ? '（v' + ET.esc(st.latest) + '）' : '';
+        : '当前内核 ' + shortCoreVersion(meta().coreVersion || '—');
+      // 仅在主版本与线上一致时补充展示；本地版本比线上更新（如开发版）时不显示旧版本号。
+      var latest = st.latest && currentBase === st.latest ? '（v' + ET.esc(st.latest) + '）' : '';
       bodyHtml = '<p class="about-modal-text">当前已是最新版本' + latest + '，' + ET.esc(current) + '。</p>';
     }
 

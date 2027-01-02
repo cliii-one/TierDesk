@@ -46,6 +46,7 @@ type updateAsset struct {
 
 // updateInstallStatus 是应用内更新任务的对外状态。
 type updateInstallStatus struct {
+	Target         string `json:"target,omitempty"`
 	Stage          string `json:"stage"`
 	TargetVersion  string `json:"targetVersion,omitempty"`
 	CurrentVersion string `json:"currentVersion,omitempty"`
@@ -182,6 +183,7 @@ func terseMessage(raw string) string {
 // installResultStatus 把落盘结果转换为接口状态，供重启后的新管理器实例返回给前端。
 func installResultStatus(res platformInstallResult, currentVersion string) updateInstallStatus {
 	st := updateInstallStatus{
+		Target:         "app",
 		CurrentVersion: currentVersion,
 		TargetVersion:  res.Version,
 		Percent:        100,
@@ -232,15 +234,25 @@ func updateAssetName(version string) string {
 	return ""
 }
 
-// releaseDownloadURL 拼出 Release 附件的直接下载地址。
+// releaseDownloadURL 拼出应用 Release 附件的直接下载地址。
 func releaseDownloadURL(version, assetName string) string {
-	return fmt.Sprintf("%s/%s/releases/download/v%s/%s",
-		githubBase(), updateRepo("app"), url.PathEscape(strings.TrimPrefix(version, "v")), url.PathEscape(assetName))
+	return releaseDownloadURLForRepo(updateRepo("app"), version, assetName)
 }
 
-// fetchAssetFromAPI 通过 GitHub Release API 获取附件地址、大小与 SHA-256 摘要。
+// releaseDownloadURLForRepo 拼出指定仓库 Release 附件的直接下载地址。
+func releaseDownloadURLForRepo(repo, version, assetName string) string {
+	return fmt.Sprintf("%s/%s/releases/download/v%s/%s",
+		githubBase(), repo, url.PathEscape(strings.TrimPrefix(version, "v")), url.PathEscape(assetName))
+}
+
+// fetchAssetFromAPI 通过 GitHub Release API 获取应用 Release 附件的地址、大小与 SHA-256 摘要。
 func fetchAssetFromAPI(ctx context.Context, version, assetName string) (updateAsset, error) {
-	endpoint := fmt.Sprintf("%s/repos/%s/releases/tags/%s", githubAPIBase(), updateRepo("app"), url.PathEscape("v"+version))
+	return fetchReleaseAssetFromAPI(ctx, updateRepo("app"), version, assetName)
+}
+
+// fetchReleaseAssetFromAPI 通过 GitHub Release API 获取指定仓库附件的地址、大小与 SHA-256 摘要。
+func fetchReleaseAssetFromAPI(ctx context.Context, repo, version, assetName string) (updateAsset, error) {
+	endpoint := fmt.Sprintf("%s/repos/%s/releases/tags/%s", githubAPIBase(), repo, url.PathEscape("v"+version))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return updateAsset{}, err
@@ -280,11 +292,16 @@ func fetchAssetFromAPI(ctx context.Context, version, assetName string) (updateAs
 	return updateAsset{}, fmt.Errorf("Release 中未找到附件 %s", assetName)
 }
 
-// fetchChecksumDigest 读取 Release 附件 SHA256SUMS.txt 中指定文件的 SHA-256。
+// fetchChecksumDigest 读取应用 Release 附件 SHA256SUMS.txt 中指定文件的 SHA-256。
 // GitHub API 匿名限流或使用镜像时，可通过该文件获取校验值。
 func fetchChecksumDigest(ctx context.Context, version, assetName string) (string, error) {
-	checksumURL := fmt.Sprintf("%s/%s/releases/download/v%s/SHA256SUMS.txt",
-		githubBase(), updateRepo("app"), url.PathEscape(version))
+	return fetchChecksumDigestFrom(ctx, updateRepo("app"), version, "SHA256SUMS.txt", assetName)
+}
+
+// fetchChecksumDigestFrom 读取指定仓库 Release 附件校验文件中某个文件的 SHA-256。
+func fetchChecksumDigestFrom(ctx context.Context, repo, version, checksumFile, assetName string) (string, error) {
+	checksumURL := fmt.Sprintf("%s/%s/releases/download/v%s/%s",
+		githubBase(), repo, url.PathEscape(version), url.PathEscape(checksumFile))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, checksumURL, nil)
 	if err != nil {
 		return "", err
@@ -395,16 +412,32 @@ func cleanupOldUpdateFiles(workDir, keep string) {
 		if name == keep || name == "update.log" || name == "install.log" || name == "install.result" {
 			continue
 		}
-		if strings.HasPrefix(name, "tierdesk_") {
+		if strings.HasPrefix(name, "tierdesk_") || strings.HasPrefix(name, "easytier-") {
 			_ = os.Remove(filepath.Join(workDir, name))
 		}
 	}
 }
 
-// handleUpdateInstall 启动应用内更新任务：返回 202 与初始状态，由前端轮询进度。
+// handleUpdateInstall 启动更新任务：返回 202 与初始状态，由前端轮询进度。
+// target=app（默认）更新应用本身；target=core 在线更新 EasyTier 内核。
 func (s *Server) handleUpdateInstall(w http.ResponseWriter, r *http.Request) {
-	if !selfUpdateSupported() {
-		writeError(w, http.StatusBadRequest, "update_unsupported", "当前环境不支持应用内更新，请前往 Releases 手动下载安装包")
+	target := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("target")))
+	if target == "" {
+		target = "app"
+	}
+	switch target {
+	case "app":
+		if !selfUpdateSupported() {
+			writeError(w, http.StatusBadRequest, "update_unsupported", "当前环境不支持应用内更新，请前往 Releases 手动下载安装包")
+			return
+		}
+	case "core":
+		if !s.coreUpdateSupported() {
+			writeError(w, http.StatusBadRequest, "core_update_unsupported", "当前环境不支持内核在线更新，请前往 Releases 手动下载内核")
+			return
+		}
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_target", "target 参数只能是 app 或 core")
 		return
 	}
 	s.installMu.Lock()
@@ -415,7 +448,21 @@ func (s *Server) handleUpdateInstall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, st)
 		return
 	}
+	if target == "core" {
+		job := &updateInstallJob{st: updateInstallStatus{
+			Target:         "core",
+			Stage:          installStageChecking,
+			CurrentVersion: s.currentCoreVersion(),
+			Message:        "正在获取最新稳定版内核…",
+		}}
+		s.installJob = job
+		s.installMu.Unlock()
+		go s.runCoreUpdate(job)
+		writeJSON(w, http.StatusAccepted, job.snapshot())
+		return
+	}
 	job := &updateInstallJob{st: updateInstallStatus{
+		Target:         "app",
 		Stage:          installStageChecking,
 		CurrentVersion: s.cfg.Version,
 		Message:        "正在获取最新版本…",

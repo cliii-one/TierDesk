@@ -223,13 +223,13 @@ func (s *Server) handleUpdates(w http.ResponseWriter, r *http.Request) {
 
 	resp := updatesResponse{
 		App:  updateStatus{Current: s.cfg.Version},
-		Core: updateStatus{Current: s.cfg.CoreVersion},
+		Core: updateStatus{Current: s.currentCoreVersion()},
 	}
 	if target == "all" || target == "app" {
 		resp.App = s.checkUpdate(r.Context(), "app", s.cfg.Version, force)
 	}
 	if target == "all" || target == "core" {
-		resp.Core = s.checkUpdate(r.Context(), "core", s.cfg.CoreVersion, force)
+		resp.Core = s.checkUpdate(r.Context(), "core", s.currentCoreVersion(), force)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

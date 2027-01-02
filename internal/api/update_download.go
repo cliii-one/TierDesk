@@ -24,8 +24,14 @@ const (
 	updateResponseHeaderTimeout = 25 * time.Second
 	// updateDownloadAttemptsPerURL 单个下载地址的尝试次数（中途断开可断点续传）。
 	updateDownloadAttemptsPerURL = 2
+)
+
+// 下载重试与看门狗超时；测试可调小以缩短用例耗时。
+var (
 	// updateRetryDelay 同一地址重试间隔。
 	updateRetryDelay = 1200 * time.Millisecond
+	// updateIdleTimeout 下载过程中连续多久没有收到数据就中断本次尝试（触发重试/换线路）。
+	updateIdleTimeout = 45 * time.Second
 )
 
 // updateMirrorPrefixes 是直连 GitHub 下载失败后的备用镜像前缀（格式：镜像地址 + 原始 GitHub 地址）。
@@ -234,7 +240,14 @@ func (s *Server) downloadOnce(ctx context.Context, job *updateInstallJob, asset 
 	expected := asset.Size
 	isMirror := !strings.EqualFold(rawURL, asset.URL)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	// 每次尝试使用独立 context：连续 updateIdleTimeout 没收到数据就取消本次请求，
+	// 避免连接假死时一直卡住（之后由外层重试或切换镜像线路）。
+	attemptCtx, cancelAttempt := context.WithCancel(ctx)
+	defer cancelAttempt()
+	idleTimer := time.AfterFunc(updateIdleTimeout, cancelAttempt)
+	defer idleTimer.Stop()
+
+	req, err := http.NewRequestWithContext(attemptCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return err
 	}
@@ -245,6 +258,9 @@ func (s *Server) downloadOnce(ctx context.Context, job *updateInstallJob, asset 
 	client := newUpdateHTTPClient(updateDownloadTimeout, false)
 	resp, err := client.Do(req)
 	if err != nil {
+		if attemptCtx.Err() != nil && ctx.Err() == nil {
+			return errors.New("下载长时间无响应，已中断本次尝试")
+		}
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -300,6 +316,7 @@ func (s *Server) downloadOnce(ctx context.Context, job *updateInstallJob, asset 
 	for {
 		n, readErr := resp.Body.Read(buf)
 		if n > 0 {
+			idleTimer.Reset(updateIdleTimeout)
 			if _, werr := f.Write(buf[:n]); werr != nil {
 				_ = f.Close()
 				return &downloadFatalError{err: errors.New("写入安装包失败，请检查磁盘空间")}
@@ -312,6 +329,10 @@ func (s *Server) downloadOnce(ctx context.Context, job *updateInstallJob, asset 
 		}
 		if readErr != nil {
 			_ = f.Close()
+			// 连续无数据被看门狗中断时给出明确提示，保留已下载内容供续传。
+			if attemptCtx.Err() != nil && ctx.Err() == nil {
+				return errors.New("下载长时间无响应，已中断本次尝试")
+			}
 			return readErr // 保留已下载内容，下一次尝试可断点续传
 		}
 	}

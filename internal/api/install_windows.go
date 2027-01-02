@@ -2,7 +2,10 @@
 
 package api
 
-import "os/exec"
+import (
+	"os/exec"
+	"syscall"
+)
 
 // selfUpdateSupported Windows 版支持应用内更新（静默运行下载的安装程序）。
 func selfUpdateSupported() bool {
@@ -18,4 +21,17 @@ func (s *Server) startPlatformInstall(filePath, targetVersion string) error {
 	}
 	_ = cmd.Process.Release()
 	return nil
+}
+
+// coreBinaryNames 返回 Windows 内核包中需要安装的文件（core 在前）。
+func coreBinaryNames() []string {
+	return []string{"easytier-core.exe", "easytier-cli.exe", "wintun.dll", "WinDivert64.sys", "Packet.dll"}
+}
+
+// coreUpdateSupported Windows 版支持内核在线更新。
+func (s *Server) coreUpdateSupported() bool { return true }
+
+// hideChildWindow 让版本探测等子进程不弹出控制台窗口。
+func hideChildWindow(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 }

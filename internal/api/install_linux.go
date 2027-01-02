@@ -356,3 +356,19 @@ func (s *Server) startPlatformInstall(pkgPath, targetVersion string) error {
 	_ = cmd.Process.Release()
 	return nil
 }
+
+// coreBinaryNames 返回 Linux 内核包中需要安装的文件（core 在前）。
+func coreBinaryNames() []string {
+	return []string{"easytier-core", "easytier-cli"}
+}
+
+// coreUpdateSupported 判断内核所在目录是否可写（飞牛 root 环境与本地开发均可）。
+func (s *Server) coreUpdateSupported() bool {
+	if s == nil || s.coreBin == "" {
+		return false
+	}
+	return dirWritable(filepath.Dir(s.coreBin))
+}
+
+// hideChildWindow 在 Linux 无需隐藏子进程窗口。
+func hideChildWindow(cmd *exec.Cmd) {}

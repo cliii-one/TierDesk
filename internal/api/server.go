@@ -54,20 +54,45 @@ type Server struct {
 	// 应用内更新任务（见 update_install.go），同一时间只允许一个安装任务。
 	installMu  sync.Mutex
 	installJob *updateInstallJob
+
+	// 内核版本缓存：内核在线更新成功后无需重启管理器即可更新展示版本（见 core_update.go）。
+	coreVerMu   sync.RWMutex
+	coreVersion string
 }
 
 // NewServer 创建 API 服务并注册路由。
 func NewServer(cfg Config, store *easytier.Store, sup *easytier.Supervisor, cli *easytier.CLI, coreBin string) *Server {
 	s := &Server{
-		cfg:     cfg,
-		store:   store,
-		sup:     sup,
-		cli:     cli,
-		coreBin: coreBin,
-		mux:     http.NewServeMux(),
+		cfg:         cfg,
+		store:       store,
+		sup:         sup,
+		cli:         cli,
+		coreBin:     coreBin,
+		coreVersion: cfg.CoreVersion,
+		mux:         http.NewServeMux(),
 	}
 	s.registerRoutes()
 	return s
+}
+
+// currentCoreVersion 返回当前运行的 EasyTier 内核版本（内核在线更新后会即时更新）。
+func (s *Server) currentCoreVersion() string {
+	s.coreVerMu.RLock()
+	defer s.coreVerMu.RUnlock()
+	if s.coreVersion != "" {
+		return s.coreVersion
+	}
+	return s.cfg.CoreVersion
+}
+
+// setCoreVersion 更新内存中的内核版本，并让内核更新检测缓存失效。
+func (s *Server) setCoreVersion(v string) {
+	s.coreVerMu.Lock()
+	s.coreVersion = v
+	s.coreVerMu.Unlock()
+	s.updateMu.Lock()
+	s.updateCoreCache = cachedUpdate{}
+	s.updateMu.Unlock()
 }
 
 func (s *Server) registerRoutes() {
@@ -224,13 +249,14 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{
 		"appName":       s.cfg.AppName,
 		"version":       s.cfg.Version,
-		"coreVersion":   s.cfg.CoreVersion,
+		"coreVersion":   s.currentCoreVersion(),
 		"hostname":      s.cfg.Hostname,
 		"gatewayPrefix": s.cfg.GatewayPrefix,
 		"os":            runtime.GOOS,
 		"arch":          runtime.GOARCH,
 		"dataDir":       s.cfg.DataDir,
 		"canSelfUpdate": strconv.FormatBool(selfUpdateSupported()),
+		"canUpdateCore": strconv.FormatBool(s.coreUpdateSupported()),
 	})
 }
 
