@@ -162,10 +162,10 @@ for ARCH in $ARCH_LIST; do
     echo "    已收集：$f"
   done
   if command -v file >/dev/null 2>&1; then
-    # GNU file 对 PE 文件的架构描述：x64 为 x86-64，ARM64 为 Aarch64。
+    # GNU file 对 PE 文件的架构描述：x64 为 x86-64，ARM64 为 Aarch64/AArch64（不同版本大小写不同），统一按小写比较。
     EXPECT_ARCH="x86-64"
-    [ "$ARCH" = "arm64" ] && EXPECT_ARCH="Aarch64"
-    if ! file "$OUT_DIR/easytier-core.exe" | grep -q "$EXPECT_ARCH"; then
+    [ "$ARCH" = "arm64" ] && EXPECT_ARCH="aarch64"
+    if ! file "$OUT_DIR/easytier-core.exe" | tr '[:upper:]' '[:lower:]' | grep -q "$EXPECT_ARCH"; then
       echo "错误：解压出的 easytier-core.exe 不是 ${EXPECT_ARCH} 可执行文件" >&2
       exit 1
     fi
