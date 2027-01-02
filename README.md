@@ -1,12 +1,13 @@
 # TierDesk
 
-TierDesk 是飞牛 fnOS 上的 EasyTier 异地组网管理应用。它把 EasyTier 的组网能力做成开箱即用的 Web 界面：在浏览器里填写网络名称、密钥、对端节点和子网代理即可完成组网，启动后可以查看实时流量、连接拓扑和对端状态，也可以用 WireGuard 让手机扫码接入。
+TierDesk 是 EasyTier 异地组网管理应用，提供飞牛 fnOS 安装包（`.fpk`）与 Windows 桌面版（`.exe`）。它把 EasyTier 的组网能力做成开箱即用的图形界面：填写网络名称、密钥、对端节点和子网代理即可完成组网，启动后可以查看实时流量、连接拓扑和对端状态，也可以用 WireGuard 让手机扫码接入。飞牛版在应用中心打开页面使用，Windows 版以原生桌面窗口运行。
 
-应用以原生 `.fpk` 安装，不依赖 Docker，随包携带官方 `easytier-core` / `easytier-cli` v2.7.2，支持 ARM64 与 x86_64 两种架构。
+应用不依赖 Docker，随包携带官方 `easytier-core` / `easytier-cli` v2.7.2。飞牛版支持 ARM64 与 x86_64；Windows 版支持 x64 与 ARM64，随包自带 TUN 驱动组件与系统托盘。
 
 ## 项目特色
 
 - **原生 fnOS 应用**：以 `.fpk` 原生安装，不依赖 Docker；后端是单个 Go 程序，前端文件内嵌其中，无额外运行时依赖。
+- **跨平台同一套界面**：飞牛 fnOS 与 Windows 使用同一份前端与后端代码；Windows 版双击即用原生桌面窗口（WebView2），托盘常驻，无需浏览器。
 - **与飞牛系统深度集成**：通过飞牛统一网关访问，复用系统登录态；桌面入口、应用中心启停、数据目录与重启自动恢复均由系统统一管理。
 - **开箱即用**：常用配置全部表单化，正向优化开关默认开启；表单与「高级 TOML」可随时切换，表单未展示的字段保存时原样保留。
 - **状态一目了然**：实时流量曲线、连接拓扑、对端节点表（直连/中继、跳数、路径延迟）与 NAT 类型。
@@ -46,6 +47,8 @@ tierdesk-manager
 - 启动内核前先用 `easytier-core --check-config` 检查配置。
 - 状态查询根据当前页面裁剪，并做了短缓存，减少 `easytier-cli` 进程调用。
 
+Windows 桌面版使用同一套管理器，但以桌面模式运行：只监听 `127.0.0.1:18080`（端口被占用会自动改用下一个空闲端口，已运行则直接打开已有页面），跳过网关鉴权；默认使用 WebView2 原生窗口显示界面（不打开浏览器），并驻留系统托盘；未安装 WebView2 Runtime 或指定 `--browser` 时回退到系统浏览器。数据目录为 `%APPDATA%\TierDesk\`。
+
 ## 目录结构
 
 ```
@@ -53,13 +56,18 @@ TierDesk/
 ├── VERSION / go.mod / go.sum
 ├── CHANGELOG.md                   # 各版本更新内容
 ├── main.go                        # 入口：参数、监听、自动恢复、优雅退出
+├── main_platform_*.go             # 平台入口适配（桌面模式、数据目录、打开浏览器）
 ├── internal/easytier/             # 配置模型、TOML、校验、存储、进程管理、CLI
 ├── internal/api/                  # HTTP 接口、鉴权、运行状态、配置、门户、日志
+├── internal/desktop/              # Windows 原生窗口（WebView2；其他平台回退浏览器）
+├── internal/tray/                 # Windows 系统托盘（其他平台为空实现）
 ├── web/                           # 内嵌前端（原生 JS/CSS，无构建链）
 ├── tools/genicon/                 # 生成应用图标
 ├── design-system/MASTER.md        # UI 设计记录
 ├── fpk/                           # fnOS 应用包源码（manifest、cmd、config、wizard、ui）
+├── packaging/windows/             # Windows 应用清单与使用说明
 ├── scripts/build.sh               # 双架构构建与打包
+├── scripts/build-windows.sh       # Windows 版构建与打包
 ├── scripts/dev-run.sh             # 本地开发运行
 ├── .github/workflows/build.yml    # GitHub Actions 构建与发布
 └── README.md
@@ -98,12 +106,24 @@ GITHUB_MIRROR=https://ghproxy.vip/ bash scripts/build.sh
 
 ARM 和 x86 不能共用一个包。`platform=all` 只适用于不含架构相关二进制的应用，这两个包都叫 `appname=tierdesk`，按设备架构选择安装。
 
+### Windows 版
+
+```bash
+# 默认构建 x64；可加 --arch arm64 或 --arch all
+bash scripts/build-windows.sh
+bash scripts/build-windows.sh --arch all
+```
+
+产物在 `dist/` 下：`tierdesk_<version>_windows_amd64.zip`、`tierdesk_<version>_windows_arm64.zip`。压缩包内含 `TierDesk.exe`、EasyTier Windows 内核（`easytier-core.exe`、`easytier-cli.exe`）、TUN/抓包驱动组件（`wintun.dll`、`WinDivert64.sys`、`Packet.dll`）、应用清单 `TierDesk.exe.manifest` 与 `README-Windows.txt`。
+
+Windows 版默认以原生窗口运行（WebView2，Windows 11 自带；Windows 10 如未安装 WebView2 Runtime 会自动回退到浏览器，也可安装 WebView2 Runtime 后获得原生窗口体验）。WebView2 加载器已内嵌到 `TierDesk.exe`，无需额外 DLL；日常发布由 GitHub Actions 自动构建 Windows 版（与飞牛 fpk 同一版本、同一标签同步发布），本地无需编译 Windows，上面的命令仅用于本地调试。
+
 ## GitHub Actions 与发布
 
 仓库内的工作流是 `.github/workflows/build.yml`：
 
-- 推送到 `main`、推送 `v*` 标签或手动运行时，工作流会安装 Go 和 fnpack 1.3.4，构建 ARM 与 x86 两个安装包并上传到 Actions Artifacts。
-- 推送 `v*` 标签时，要求标签名和 `VERSION` 一致，并且 `CHANGELOG.md` 里有对应版本的章节。构建成功后自动创建 GitHub Release，把两个 `.fpk` 作为附件，Release 说明取该版本的更新内容。
+- 推送到 `main`、推送 `v*` 标签或手动运行时，工作流会安装 Go 和 fnpack 1.3.4，构建飞牛 ARM / x86 两个 `.fpk` 以及 Windows x64 / ARM64 两个 `.zip`，并上传到 Actions Artifacts。
+- 推送 `v*` 标签时，要求标签名和 `VERSION` 一致，并且 `CHANGELOG.md` 里有对应版本的章节。构建成功后自动创建 GitHub Release，把 `.fpk` 与 Windows `.zip` 作为附件，Release 说明取该版本的更新内容。
 - 签名是可选的。在仓库的 Actions Secrets 里配置 `FNOS_DEVELOPER_KEY`（`developer.key`）和 `FNOS_DEVELOPER_CRT`（`developer.crt`），内容可以是 PEM 文本或 base64 单行。配置后会用 `--signed` 构建，没配置则产出未签名包。
 
 证书、私钥、构建产物、测试文件等都写进了 `.gitignore`，不要提交到仓库：
@@ -120,6 +140,18 @@ ARM 和 x86 不能共用一个包。`platform=all` 只适用于不含架构相�
 3. 打标签推送，例如 `git tag v0.1.46 && git push origin v0.1.46`。
 
 ## 安装
+
+### Windows 版
+
+1. 在 [Releases](https://github.com/cliii-one/TierDesk/releases) 下载对应架构的 `tierdesk_<version>_windows_amd64.zip`（或 `arm64`）。
+2. 解压全部文件到同一个文件夹，不要单独移动 `TierDesk.exe`。
+3. 双击 `TierDesk.exe`，在 UAC 提示中选择「是」（创建 TUN 虚拟网卡与路由需要管理员权限）。
+4. 直接弹出 TierDesk 原生窗口（WebView2）；关闭窗口即退出程序。若未安装 WebView2 Runtime 会自动用浏览器打开页面，也可加 `--browser` 强制使用浏览器。
+5. 托盘图标常驻：左键/菜单「打开 TierDesk」恢复窗口，右键菜单「退出」结束程序。
+
+Windows 数据保存在 `%APPDATA%\TierDesk\`（配置在 `configs\`，日志在 `logs\`）。首次启动网络时若弹出防火墙提示，请允许访问；手机通过 WireGuard 接入时需在路由器放行或转发 UDP `11013`。
+
+### 飞牛 fnOS 版
 
 ### 环境要求
 
@@ -188,7 +220,7 @@ ACL、自定义 DNS、对端 `peer_public_key`、子网代理 `allow` 等嵌套�
 
 ## 数据目录
 
-运行数据保存在 `TRIM_PKGVAR`，通常是 `/vol*/@appdata/tierdesk/`：
+飞牛版运行数据保存在 `TRIM_PKGVAR`，通常是 `/vol*/@appdata/tierdesk/`；Windows 版保存在 `%APPDATA%\TierDesk\`。两者目录结构一致：
 
 ```
 configs/<配置名>.toml   # 配置文件
@@ -205,8 +237,14 @@ xdg/                    # 内核使用的 XDG_DATA_HOME
 # 构建（ARM 和 x86）
 bash scripts/build.sh
 
+# 构建 Windows 版（默认 x64）
+bash scripts/build-windows.sh
+
 # 本地开发运行：监听 127.0.0.1:18080，数据目录 .dev-data，跳过网关鉴权
 bash scripts/dev-run.sh
+
+# 桌面模式（Linux 上回退为打开浏览器，用于验证桌面模式逻辑：自动选端口、单实例检测）
+go run . --desktop --data-dir .dev-data --bin-dir build/arm/core
 ```
 
 开发模式下的接口示例：
@@ -228,8 +266,9 @@ go vet ./...
 ## 注意事项
 
 - 同一时间只运行一个网络配置。
-- 应用只监听网关 Unix Socket（权限 `0666`），身份校验依赖飞牛统一网关注入的请求头；本机其他用户直接连接 Socket 时可伪造身份头，这与飞牛其他统一网关应用是相同的信任边界。
-- 当前版本不支持系统服务安装、退出节点或默认路由改写、内核在线升级、多网络同时运行，也没有 Windows/macOS/Android 客户端。
+- 飞牛版只监听网关 Unix Socket（权限 `0666`），身份校验依赖飞牛统一网关注入的请求头；本机其他用户直接连接 Socket 时可伪造身份头，这与飞牛其他统一网关应用是相同的信任边界。
+- Windows 版只监听本机回环 `127.0.0.1` 并跳过网关鉴权，仅本机用户可访问；以管理员身份运行，可直接关闭窗口或使用托盘「退出」菜单退出（异常结束进程时系统会自动结束内核）。
+- 当前版本不支持系统服务安装、退出节点或默认路由改写、内核在线升级、多网络同时运行；移动端请使用 WireGuard 客户端接入。
 - 启动失败时先查看错误提示和日志：端口被占用可在配置的监听地址里点「使用空闲端口」；WireGuard 客户端一直离线时，重点检查手机隧道开关、Endpoint 地址和 UDP 门户端口是否放行。
 
 ## 致谢

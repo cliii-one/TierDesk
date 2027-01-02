@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -79,7 +78,7 @@ func NewSupervisor(dataDir, binDir string, store *Store, cli *CLI) *Supervisor {
 	return &Supervisor{
 		store:   store,
 		cli:     cli,
-		coreBin: filepath.Join(binDir, "easytier-core"),
+		coreBin: filepath.Join(binDir, executableName("easytier-core")),
 		dataDir: dataDir,
 		logDir:  store.LogsDir(),
 		xdgDir:  store.XDGDataHome(),
@@ -265,8 +264,8 @@ func (s *Supervisor) startLocked(name string, restoring bool) error {
 	)
 	cmd.Dir = s.dataDir
 	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+s.xdgDir)
-	// 独立进程组，停止时可连同内核派生的子进程一起结束。
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// 平台相关的子进程配置：Unix 放入独立进程组，Windows 隐藏控制台窗口并创建新进程组。
+	configureChildProcess(cmd)
 	// 控制台输出先经过按行过滤，丢弃本应用查询状态触发的 RPC 断开警告，
 	// 其余警告/错误照常写入日志文件与启动失败排查缓冲
 	consoleWriter := newLogFilterWriter(io.MultiWriter(logFile, tail))
@@ -279,6 +278,8 @@ func (s *Supervisor) startLocked(name string, restoring bool) error {
 		s.setLastError(msg)
 		return errors.New(msg)
 	}
+	// Windows 下把内核绑定到“关闭即终止”的 Job Object，父进程异常退出时自动结束内核。
+	attachChildToJob(cmd.Process.Pid)
 
 	waitCh := make(chan struct{})
 	s.mu.Lock()
@@ -394,10 +395,10 @@ func (s *Supervisor) stopLocked(clearDesired bool) error {
 	s.cancelRoutesLocked()
 	s.mu.Unlock()
 
-	// 先发 SIGTERM 给整个进程组，最多等 5 秒；未退出再 SIGKILL。
-	_ = syscall.Kill(-pid, syscall.SIGTERM)
+	// 先尝试优雅结束整个进程树（Unix 发 SIGTERM），最多等 5 秒；未退出再强制结束。
+	signalProcessTree(pid, false)
 	if !waitForChannel(waitCh, stopGraceTimeout) {
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		signalProcessTree(pid, true)
 		waitForChannel(waitCh, 2*time.Second)
 	}
 
@@ -505,9 +506,9 @@ func (s *Supervisor) abortStart(cmd *exec.Cmd, waitCh chan struct{}, tail *tailB
 		s.stopping = true
 		pid := cmd.Process.Pid
 		s.mu.Unlock()
-		_ = syscall.Kill(-pid, syscall.SIGTERM)
+		signalProcessTree(pid, false)
 		if !waitForChannel(waitCh, 2*time.Second) {
-			_ = syscall.Kill(-pid, syscall.SIGKILL)
+			signalProcessTree(pid, true)
 			waitForChannel(waitCh, time.Second)
 		}
 	} else {

@@ -23,7 +23,7 @@ type CLI struct {
 // NewCLI 创建 CLI 客户端；bin 为空时回退到 PATH 中的 easytier-cli。
 func NewCLI(bin string) *CLI {
 	if bin == "" {
-		bin = "easytier-cli"
+		bin = executableName("easytier-cli")
 	}
 	return &CLI{bin: bin, timeout: defaultCLITimeout}
 }

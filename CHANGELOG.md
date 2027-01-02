@@ -5,6 +5,15 @@ GitHub Release 说明会自动读取本文件中对应版本的章节。
 
 > 说明：当前仓库从 `0.1.45` 开始建立，`0.1.8`～`0.1.45` 的记录整理自项目设计/开发文档；更早版本的记录未保留。
 
+## 0.2.0 新增 Windows 桌面版
+
+- 新增 Windows 桌面版（`TierDesk.exe`，支持 x64 与 ARM64）：双击运行，监听 `127.0.0.1:18080`，以 WebView2 原生桌面窗口显示界面（不打开浏览器，像普通软件一样使用），关闭窗口即退出；系统托盘常驻（左键/菜单恢复窗口、右键菜单退出），退出时一并停止内核；未安装 WebView2 Runtime 或指定 `--browser` 时自动回退到系统浏览器。
+- 平台适配：Windows 下使用 `taskkill` 结束内核进程树、隐藏内核控制台窗口、全局 Job Object 防止管理器异常退出后内核残留；进程管理、信号、回程路由（`route` 命令实现 WireGuard 门户回程路由）按平台拆分，Linux/飞牛行为保持不变。
+- 桌面模式：单实例检测（已有实例则直接打开页面）、端口被占用自动改用下一空闲端口、默认数据目录 `%APPDATA%\TierDesk\`、原始日志写入 `logs\manager.log`；`--desktop` 参数在 Linux 上同样可用来模拟桌面模式。
+- Windows 打包：新增 `scripts/build-windows.sh`，下载并校验官方 EasyTier Windows 内核（`easytier-core.exe`、`easytier-cli.exe` 及 `wintun.dll`、`WinDivert64.sys`、`Packet.dll`），附带应用清单（管理员权限、高 DPI）与 `README-Windows.txt`，产出 `dist/tierdesk_<version>_windows_<arch>.zip`。
+- GitHub Actions 增加 Windows 构建，Release 同时上传 Windows zip 与飞牛 fpk。
+- 更新 README 项目介绍、项目特色、Windows 安装与使用说明、目录结构与数据目录说明。
+
 ## 0.1.50 项目介绍与安装向导正式化
 
 - 重写 README 项目介绍并新增「项目特色」章节，突出原生 fnOS 应用、与飞牛系统深度集成、开箱即用、状态一目了然、手机扫码接入、可靠与安全、多配置与自动恢复、中文友好等特色。
