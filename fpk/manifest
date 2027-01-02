@@ -1,8 +1,8 @@
 appname               = tierdesk
-version               = 0.4.1
+version               = 0.4.2
 display_name          = TierDesk
 desc                  = EasyTier 异地组网管理应用，同一套代码支持飞牛 fnOS 与 Windows 双平台：可视化配置网络、子网代理与端口转发，实时查看流量、连接拓扑与对端状态，支持 WireGuard 手机扫码接入、临时凭证与重启自动恢复。
-changelog             = 0.4.1：关于页「检测更新」改为纯图标按钮；Windows 点击窗口 X 改为最小化到托盘、从托盘菜单退出；内核在线更新后顶栏与关于页内核版本号同步刷新。
+changelog             = 0.4.2：顶栏右上角 EasyTier 内核版本只显示大版本号（如 2.7.2），关于页继续显示精简日期版本（如 2.7.2-20261223）。
 source                = thirdparty
 platform              = arm
 os_min_version        = 1.1.3100

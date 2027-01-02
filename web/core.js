@@ -560,8 +560,13 @@
       }
       return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     },
-    /** 内核版本精简显示：2.7.2-2d5d1c9e-20261223 → 2.7.2-20261223；其他格式回退保留主版本号。 */
+    /** 内核大版本号（顶栏右上角展示，如 2.7.2-2d5d1c9e-20261223 → 2.7.2）。 */
     shortCore: function (value) {
+      var m = String(value === null || value === undefined ? '' : value).match(/(\d+\.\d+\.\d+)/);
+      return m ? m[1] : String(value || '');
+    },
+    /** 内核精简版本（关于页展示，如 2.7.2-2d5d1c9e-20261223 → 2.7.2-20261223，去掉中间提交哈希）。 */
+    coreVersionCompact: function (value) {
       var s = String(value === null || value === undefined ? '' : value).trim();
       if (!s) return '';
       var parts = s.split('-');

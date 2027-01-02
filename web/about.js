@@ -100,11 +100,11 @@
     return Math.round(n) + ' B';
   }
 
-  // 精简内核版本展示：2.7.2-2d5d1c9e-20261223 → 2.7.2-20261223（与顶栏共用同一格式化逻辑）。
+  // 精简内核版本展示：2.7.2-2d5d1c9e-20261223 → 2.7.2-20261223（关于页带日期，顶栏右上角只显示大版本号）。
   function shortCoreVersion(v) {
     var s = String(v || '').trim();
     if (!s) return '—';
-    return ET.fmt && ET.fmt.shortCore ? ET.fmt.shortCore(s) : s;
+    return ET.fmt && ET.fmt.coreVersionCompact ? ET.fmt.coreVersionCompact(s) : s;
   }
 
   // 当前环境是否支持应用内更新（飞牛 fnOS 与 Windows 为 true）。
