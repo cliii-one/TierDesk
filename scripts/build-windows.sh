@@ -56,6 +56,16 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+
+# pe_machine_hex <文件>：读取 PE 文件头的 machine 字段（十六进制，小写）。
+# e_lfanew 位于 DOS 头偏移 60 处的 4 字节偏移；PE 签名后 2 字节即 machine。
+pe_machine_hex() {
+  local f="$1" off
+  off="$(od -An -tu4 -j 60 -N 4 "$f" 2>/dev/null | tr -d ' ')"
+  [ -n "$off" ] || return 1
+  od -An -tx2 -j $((off + 4)) -N 2 "$f" 2>/dev/null | tr -d ' \n'
+}
+
 # 官方 v2.7.2 Windows 内核包摘要（来自 SHA256SUMS）；其他版本需通过 CORE_ZIP_SHA_WIN_AMD64 / CORE_ZIP_SHA_WIN_ARM64 提供。
 arch_core_zip() {
   case "$1" in
@@ -161,16 +171,17 @@ for ARCH in $ARCH_LIST; do
     cp -f "$src" "$OUT_DIR/"
     echo "    已收集：$f"
   done
-  if command -v file >/dev/null 2>&1; then
-    # GNU file 对 PE 文件的架构描述：x64 为 x86-64，ARM64 为 Aarch64/AArch64（不同版本大小写不同），统一按小写比较。
-    EXPECT_ARCH="x86-64"
-    [ "$ARCH" = "arm64" ] && EXPECT_ARCH="aarch64"
-    if ! file "$OUT_DIR/easytier-core.exe" | tr '[:upper:]' '[:lower:]' | grep -q "$EXPECT_ARCH"; then
-      echo "错误：解压出的 easytier-core.exe 不是 ${EXPECT_ARCH} 可执行文件" >&2
-      exit 1
-    fi
-    echo "    内核架构校验通过：${EXPECT_ARCH}"
+  # 直接读取 PE 头的 machine 字段校验架构（不依赖 file 版本，CI 的 file 不识别 ARM64 PE）。
+  PE_MACHINE="$(pe_machine_hex "$OUT_DIR/easytier-core.exe" || true)"
+  case "$ARCH" in
+    amd64) EXPECT_MACHINE="8664" ;;
+    arm64) EXPECT_MACHINE="aa64" ;;
+  esac
+  if [ "$PE_MACHINE" != "$EXPECT_MACHINE" ]; then
+    echo "错误：解压出的 easytier-core.exe 架构不正确（PE machine=0x${PE_MACHINE:-未知}，期望 0x${EXPECT_MACHINE}）" >&2
+    exit 1
   fi
+  echo "    内核架构校验通过：${ARCH}（PE machine 0x${PE_MACHINE}）"
 
   echo "==> [3/3] 组装文件并打包 zip"
   cp -f packaging/windows/TierDesk.exe.manifest "$OUT_DIR/"
