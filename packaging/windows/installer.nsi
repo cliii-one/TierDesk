@@ -5,6 +5,7 @@ Unicode True
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
 
 !ifndef VERSION
   !define VERSION "0.0.0"
@@ -39,6 +40,7 @@ UninstallIcon "${ICON_FILE}"
 ShowInstDetails show
 ShowUninstDetails show
 BrandingText "TierDesk"
+Var AutoUpdate
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=2052 "ProductName" "TierDesk"
@@ -82,6 +84,14 @@ Function .onInit
       Abort
     ${EndIf}
   !endif
+
+  ; 应用内更新：TierDesk 更新器传入 /AUTOUPDATE 时，安装完成后自动启动新版。
+  StrCpy $AutoUpdate "0"
+  ${GetParameters} $R0
+  ${GetOptions} $R0 "/AUTOUPDATE" $R1
+  ${IfNot} ${Errors}
+    StrCpy $AutoUpdate "1"
+  ${EndIf}
 FunctionEnd
 
 Section "TierDesk 主程序" SecMain
@@ -123,6 +133,11 @@ Section "TierDesk 主程序" SecMain
   WriteRegStr HKLM "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKLM "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINST_KEY}" "NoRepair" 1
+
+  ; 应用内更新：文件替换完成后启动新版，让用户无需手动打开
+  ${If} $AutoUpdate == "1"
+    Exec '"$INSTDIR\${APP_EXE}"'
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"

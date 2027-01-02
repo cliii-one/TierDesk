@@ -15,6 +15,9 @@
   var memoryLoading = false;
   var memoryAt = 0;
 
+  // 应用内更新轮询定时器；同一时间只允许一个更新流程。
+  var installPollTimer = null;
+
   // 平台支持图标：已支持的亮色显示，未支持的置灰；悬停提示平台名称与状态。
   var PLATFORMS = [
     { icon: 'fnos', name: '飞牛 fnOS', status: '已支持', active: true },
@@ -88,6 +91,207 @@
     if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
     if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
     return Math.round(n) + ' B';
+  }
+
+  // 当前环境是否支持应用内更新（飞牛 fnOS 与 Windows 为 true）。
+  function canSelfUpdate() {
+    return String(meta().canSelfUpdate) === 'true';
+  }
+
+  function setModalTitle(modal, text) {
+    var titleEl = modal && modal.modal ? modal.modal.querySelector('.modal-title') : null;
+    if (titleEl) titleEl.textContent = text;
+  }
+
+  // 更新进度视图：版本号、阶段文字、进度条、已下载大小与提示。
+  function installProgressHtml(latest) {
+    return (
+      '<div class="about-update-progress">' +
+        '<div class="about-update-head">' +
+          '<span class="about-update-version">v' + ET.esc(latest) + '</span>' +
+          '<span class="about-update-stage" data-update-stage>正在获取最新版本…</span>' +
+        '</div>' +
+        '<div class="about-update-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-update-bar></span></div>' +
+        '<div class="about-update-meta"><span data-update-detail>准备中</span><span data-update-size></span></div>' +
+        '<p class="about-update-hint" data-update-hint>安装过程中 TierDesk 会短暂重启，页面会自动重新加载，请保持打开。</p>' +
+      '</div>'
+    );
+  }
+
+  function installStageText(stage) {
+    switch (stage) {
+      case 'checking': return '正在获取最新版本…';
+      case 'downloading': return '正在下载安装包…';
+      case 'verifying': return '正在校验安装包完整性…';
+      case 'installing': return '正在安装更新，TierDesk 将自动重启…';
+      case 'done': return '安装完成，正在重新加载…';
+      default: return '正在更新…';
+    }
+  }
+
+  // 按后端状态刷新弹窗中的进度条与文字。
+  function renderInstallProgress(modal, st, latest) {
+    var body = modal && modal.body;
+    if (!body) return;
+    var stageEl = body.querySelector('[data-update-stage]');
+    if (!stageEl) return;
+    var stage = st.stage || 'checking';
+    var percent = Math.max(0, Math.min(100, Number(st.percent) || 0));
+    var detail = '';
+    var size = '';
+    if (stage === 'checking') {
+      percent = 0;
+      detail = '准备中';
+    } else if (stage === 'downloading') {
+      detail = '下载中 ' + percent + '%';
+      if (st.total > 0) size = formatBytes(st.downloaded || 0) + ' / ' + formatBytes(st.total);
+    } else if (stage === 'verifying') {
+      percent = 100;
+      detail = '校验 SHA-256…';
+      if (st.total > 0) size = formatBytes(st.total);
+    } else if (stage === 'installing') {
+      percent = 100;
+      detail = '正在安装…';
+    } else if (stage === 'done') {
+      percent = 100;
+      detail = '安装完成';
+    }
+    stageEl.textContent = st.message || installStageText(stage);
+    var barEl = body.querySelector('[data-update-bar]');
+    if (barEl) barEl.style.width = percent + '%';
+    var barWrap = body.querySelector('.about-update-bar');
+    if (barWrap) barWrap.setAttribute('aria-valuenow', String(percent));
+    var detailEl = body.querySelector('[data-update-detail]');
+    if (detailEl) detailEl.textContent = detail;
+    var sizeEl = body.querySelector('[data-update-size]');
+    if (sizeEl) sizeEl.textContent = size;
+    var hintEl = body.querySelector('[data-update-hint]');
+    if (hintEl && stage === 'installing') {
+      hintEl.textContent = '正在安装并重启 TierDesk，页面会自动重新加载，请稍候…';
+    }
+  }
+
+  // 应用内更新：启动后端下载/校验/安装任务，轮询进度，并在服务重启到新版本后刷新页面。
+  function startInstall(modal, latest, downloadUrl) {
+    if (!modal || installPollTimer) return;
+    var target = latest;
+    var startedAt = Date.now();
+    var restartSeen = false;
+
+    setModalTitle(modal, '正在更新');
+    if (modal.footer) modal.footer.innerHTML = '';
+    modal.body.innerHTML = installProgressHtml(target);
+
+    function stopPoll() {
+      if (installPollTimer) {
+        clearInterval(installPollTimer);
+        installPollTimer = null;
+      }
+    }
+
+    // 失败提示：弹窗打开时展示重试/下载按钮；弹窗已关闭时用轻提示告知。
+    function fail(msg) {
+      stopPoll();
+      if (!document.body.contains(modal.overlay)) {
+        if (ET.toast) ET.toast('更新失败：' + msg, 'error');
+        return;
+      }
+      setModalTitle(modal, '更新失败');
+      modal.body.innerHTML =
+        '<p class="about-modal-text">更新失败：' + ET.esc(msg) + '</p>' +
+        '<p class="about-modal-text about-muted">可以重试，或点击「前往下载」手动安装新版本。</p>';
+      if (modal.footer) {
+        modal.footer.innerHTML = '';
+        var retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn btn--primary';
+        retry.textContent = '重试';
+        retry.addEventListener('click', function () { startInstall(modal, target, downloadUrl); });
+        modal.footer.appendChild(retry);
+        if (downloadUrl) {
+          var link = document.createElement('a');
+          link.className = 'btn btn--ghost';
+          link.href = downloadUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = '前往下载';
+          modal.footer.appendChild(link);
+        }
+      }
+    }
+
+    // 成功：展示完成状态并刷新页面（飞牛网关与浏览器会直接加载新版前端）。
+    function succeed() {
+      stopPoll();
+      if (!document.body.contains(modal.overlay)) {
+        if (ET.toast) ET.toast('已更新到 v' + target + '，正在重新加载…', 'success');
+        setTimeout(function () { location.reload(); }, 600);
+        return;
+      }
+      setModalTitle(modal, '更新完成');
+      modal.body.innerHTML =
+        '<div class="about-update-progress">' +
+          '<div class="about-update-head">' +
+            '<span class="about-update-version">v' + ET.esc(target) + '</span>' +
+            '<span class="about-update-stage">更新完成，正在重新加载…</span>' +
+          '</div>' +
+          '<div class="about-update-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span style="width:100%"></span></div>' +
+        '</div>';
+      if (modal.footer) modal.footer.innerHTML = '';
+      setTimeout(function () { location.reload(); }, 900);
+    }
+
+    // 查询当前服务版本，判断是否已重启为新版本。
+    function checkVersion() {
+      return fetch('api/meta', { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (res) {
+          if (!res.ok) throw new Error('bad status');
+          return res.json();
+        })
+        .then(function (data) {
+          return !!(data && data.version === target);
+        })
+        .catch(function () { return false; });
+    }
+
+    function tick() {
+      checkVersion().then(function (isNew) {
+        if (isNew) {
+          succeed();
+          return;
+        }
+        if (Date.now() - startedAt > 180000) {
+          fail('更新超时，请重新打开 TierDesk 或前往下载页面手动安装。');
+          return;
+        }
+        ET.api('api/updates/install/status')
+          .then(function (st) {
+            if (!st || st.stage === 'idle') return; // 新实例已启动但版本尚未就绪，继续等待
+            if (st.stage === 'installing' || st.stage === 'done') restartSeen = true;
+            if (st.stage === 'failed') {
+              fail(st.error || '安装失败');
+              return;
+            }
+            if (document.body.contains(modal.overlay)) renderInstallProgress(modal, st, target);
+          })
+          .catch(function () {
+            // 安装期间服务重启会短暂连不上，继续等待；长时间连不上才判定失败
+            if (!restartSeen && Date.now() - startedAt > 60000) {
+              fail('无法连接更新服务，请检查应用状态后重试。');
+            }
+          });
+      });
+    }
+
+    ET.api('api/updates/install', { method: 'POST' })
+      .then(function (st) {
+        if (document.body.contains(modal.overlay)) renderInstallProgress(modal, st || {}, target);
+        installPollTimer = setInterval(tick, 700);
+        tick();
+      })
+      .catch(function (e) {
+        fail((e && e.message) || '启动更新失败');
+      });
   }
 
   // 内存占用展示：显示总占用，悬停提示管理器与内核各自的明细。
@@ -219,11 +423,25 @@
         ? '当前版本 v' + (meta().version || '—')
         : '当前内核 ' + (meta().coreVersion || '—');
       if (isApp) {
-        bodyHtml = '<p class="about-modal-text">发现新版本 <strong>v' + ET.esc(st.latest) + '</strong>（' + ET.esc(currentText) + '）。</p>';
+        var selfUpdate = canSelfUpdate();
+        bodyHtml = '<p class="about-modal-text">发现新版本 <strong>v' + ET.esc(st.latest) + '</strong>（' + ET.esc(currentText) + '）。</p>' +
+          '<p class="about-modal-text about-muted">' + (selfUpdate
+            ? '将自动下载安装包、校验 SHA-256 并完成安装，安装完成后 TierDesk 会自动重启。'
+            : '当前环境不支持应用内自动安装，请前往下载页面手动安装。') + '</p>';
+        footer = document.createElement('div');
+        if (selfUpdate) {
+          var updateBtn = document.createElement('button');
+          updateBtn.type = 'button';
+          updateBtn.className = 'btn btn--primary';
+          updateBtn.textContent = '立即更新';
+          updateBtn.addEventListener('click', function () {
+            startInstall(modal, st.latest, st.url);
+          });
+          footer.appendChild(updateBtn);
+        }
         if (st.url) {
-          footer = document.createElement('div');
           var link = document.createElement('a');
-          link.className = 'btn btn--primary';
+          link.className = selfUpdate ? 'btn btn--ghost' : 'btn btn--primary';
           link.href = st.url;
           link.target = '_blank';
           link.rel = 'noopener noreferrer';

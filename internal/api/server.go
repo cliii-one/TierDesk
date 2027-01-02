@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +50,10 @@ type Server struct {
 	updateMu        sync.Mutex
 	updateAppCache  cachedUpdate
 	updateCoreCache cachedUpdate
+
+	// 应用内更新任务（见 update_install.go），同一时间只允许一个安装任务。
+	installMu  sync.Mutex
+	installJob *updateInstallJob
 }
 
 // NewServer 创建 API 服务并注册路由。
@@ -70,6 +75,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/meta", s.handleMeta)
 	s.mux.HandleFunc("GET /api/updates", s.handleUpdates)
+	s.mux.HandleFunc("POST /api/updates/install", s.handleUpdateInstall)
+	s.mux.HandleFunc("GET /api/updates/install/status", s.handleUpdateInstallStatus)
 	s.mux.HandleFunc("GET /api/memory", s.handleMemory)
 
 	// 运行态
@@ -223,6 +230,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"os":            runtime.GOOS,
 		"arch":          runtime.GOARCH,
 		"dataDir":       s.cfg.DataDir,
+		"canSelfUpdate": strconv.FormatBool(selfUpdateSupported()),
 	})
 }
 

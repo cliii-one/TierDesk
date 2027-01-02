@@ -2385,6 +2385,10 @@ input[type="password"]::-ms-clear {
   flex: none;
 }
 
+.modal-foot:empty {
+  display: none;
+}
+
 .modal-foot .form-error {
   margin-right: auto;
   max-width: 100%;
@@ -3633,6 +3637,67 @@ input[type="password"]::-ms-clear {
 }
 
 .about-modal-text.about-muted {
+  color: var(--text-muted);
+}
+
+/* 应用内更新进度：版本号、阶段、进度条与下载大小 */
+.about-update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.about-update-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.about-update-version {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-ink);
+}
+
+.about-update-stage {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.about-update-bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.about-update-bar > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), #60a5fa);
+  transition: width 0.25s ease;
+}
+
+.about-update-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.about-update-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
   color: var(--text-muted);
 }
 
