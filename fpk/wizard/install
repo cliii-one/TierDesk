@@ -4,15 +4,15 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "TierDesk 是飞牛 fnOS 上的 EasyTier 异地组网管理应用。安装完成后，在飞牛桌面点击 TierDesk 图标即可打开使用：把 NAS 与手机、电脑等设备加入同一个虚拟网络，随时远程访问 NAS 与家中局域网。"
+        "helpText": "TierDesk 是 EasyTier 异地组网管理应用，一套代码同时支持飞牛 fnOS 与 Windows。在飞牛桌面点击 TierDesk 图标即可使用：把 NAS 与手机、电脑等设备加入同一个虚拟网络，随时远程访问 NAS 与家中局域网。"
       },
       {
         "type": "tips",
-        "helpText": "应用以原生方式安装，不依赖 Docker，随包携带官方 EasyTier v2.7.2 内核，支持 ARM64 与 x86_64 两种架构。"
+        "helpText": "应用以原生方式安装，不依赖 Docker，随包携带官方 EasyTier v2.7.2 内核，支持 ARM64 与 x86_64 两种架构；同一套代码还提供 Windows 桌面版（x64 / ARM64 安装程序，桌面图标启动原生窗口）。"
       },
       {
         "type": "tips",
-        "helpText": "主要功能：可视化组网配置、实时流量与连接拓扑、对端状态与 NAT 类型、子网代理与端口转发、WireGuard 手机扫码接入、多配置管理与重启自动恢复。"
+        "helpText": "主要功能：可视化组网配置、实时流量与连接拓扑、对端状态与 NAT 类型、子网代理与端口转发、WireGuard 手机扫码接入、临时凭证、多配置管理与重启自动恢复。"
       }
     ]
   },
