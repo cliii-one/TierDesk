@@ -59,10 +59,6 @@
       (platform.arch ? '<span class="about-arch-tag">' + ET.esc(platform.arch) + '</span>' : '');
 
     var html =
-      '<div class="page-head"><div>' +
-        '<h1>关于</h1>' +
-      '</div></div>' +
-
       '<div class="bento about-bento">' +
         '<section class="about-hero card span-12">' +
           '<div class="about-hero-top">' +
