@@ -61,7 +61,6 @@
     var html =
       '<div class="page-head"><div>' +
         '<h1>关于</h1>' +
-        '<p class="page-sub">项目介绍、版本信息与致谢</p>' +
       '</div></div>' +
 
       '<div class="bento about-bento">' +
