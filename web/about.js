@@ -9,25 +9,33 @@
   // 两个目标的检测状态各自独立，点击一个按钮只检测对应的目标。
   var checking = { app: false, core: false };
 
-  // 平台支持列表：已支持的亮图标，未支持的置灰并标注“敬请期待”。
+  // 平台支持图标：已支持的亮色显示，未支持的置灰；悬停提示平台名称与状态。
   var PLATFORMS = [
-    { icon: 'fnos', name: '飞牛 fnOS', desc: '原生 .fpk 应用', status: '已支持', active: true },
-    { icon: 'windows', name: 'Windows', desc: '安装程序 · 原生窗口', status: '已支持', active: true },
-    { icon: 'ios', name: 'iOS', desc: '移动端', status: '敬请期待', active: false },
-    { icon: 'android', name: 'Android', desc: '移动端', status: '敬请期待', active: false },
-    { icon: 'apple', name: 'macOS', desc: '桌面端', status: '敬请期待', active: false }
+    { icon: 'fnos', name: '飞牛 fnOS', status: '已支持', active: true },
+    { icon: 'windows', name: 'Windows', status: '已支持', active: true },
+    { icon: 'ios', name: 'iOS', status: '敬请期待', active: false },
+    { icon: 'android', name: 'Android', status: '敬请期待', active: false },
+    { icon: 'apple', name: 'macOS', status: '敬请期待', active: false }
   ];
 
-  function platformItem(p) {
+  function platformIcon(p) {
     return (
-      '<li class="about-platform-item' + (p.active ? ' is-active' : ' is-soon') + '" data-tip="' + ET.esc(p.name + ' · ' + p.status) + '">' +
-      '<span class="about-platform-ic">' + ET.icon(p.icon) + '</span>' +
-      '<span class="about-platform-text">' +
-        '<span class="about-platform-name">' + ET.esc(p.name) + '</span>' +
-        '<span class="about-platform-desc">' + ET.esc(p.desc) + '</span>' +
-      '</span>' +
-      '<span class="about-platform-status">' + ET.esc(p.status) + '</span>' +
-      '</li>'
+      '<span class="about-platform-icon' + (p.active ? ' is-active' : ' is-soon') + '"' +
+      ' data-tip="' + ET.esc(p.name + ' · ' + p.status) + '"' +
+      ' role="img" aria-label="' + ET.esc(p.name + '：' + p.status) + '">' +
+      ET.icon(p.icon) +
+      '</span>'
+    );
+  }
+
+  function platformIconsHtml() {
+    var active = PLATFORMS.filter(function (p) { return p.active; }).map(platformIcon).join('');
+    var soon = PLATFORMS.filter(function (p) { return !p.active; }).map(platformIcon).join('');
+    return (
+      '<div class="about-platform-icons" role="group" aria-label="支持平台">' +
+        '<div class="about-platform-row">' + active + '</div>' +
+        '<div class="about-platform-row about-platform-row--soon">' + soon + '</div>' +
+      '</div>'
     );
   }
 
@@ -94,7 +102,7 @@
           '</div>' +
           '<div class="about-prose">' +
             '<p>TierDesk 为 EasyTier 而生。它把网络配置、节点发现、子网代理与实时观测，收拢进一个克制而清晰的界面：不必背诵命令，也无需翻查文档，填好网络名称与密钥，剩下的交给它。启动之后，流量走向、连接拓扑、对端延迟与 NAT 类型尽收眼底——NAS 在书房，设备在千里之外，都像连在同一个局域网里。</p>' +
-            '<p>飞牛 fnOS 与 Windows 双端可用：NAS 上原生集成，桌面上即装即用。组网这件事，交给 TierDesk 就好。</p>' +
+            '<p>飞牛 fnOS 与 Windows 已经就绪，iOS、Android 与 macOS 正在路上。TierDesk 想做的，不只是把组网搬到某个平台，而是让每一块屏幕都能平等地接入同一张网——无论你坐在 NAS 前，还是拿着手机走在路上，体验始终如一。</p>' +
           '</div>' +
           '<div class="about-action-links">' +
             '<a class="about-action-link" href="' + REPO + '" target="_blank" rel="noopener noreferrer">' +
@@ -105,13 +113,7 @@
             '</a>' +
           '</div>' +
           '</div>' +
-          '<aside class="about-platforms" aria-label="支持平台">' +
-            '<div class="about-platforms-head">' +
-              '<span class="about-platforms-title">支持平台</span>' +
-              '<span class="about-platforms-sub">更多终端，敬请期待</span>' +
-            '</div>' +
-            '<ul class="about-platform-list">' + PLATFORMS.map(platformItem).join('') + '</ul>' +
-          '</aside>' +
+          platformIconsHtml() +
         '</section>' +
 
         '<article class="card about-info-card span-7">' +
@@ -155,37 +157,26 @@
   }
 
   // 弹窗展示检测结果：已是最新 / 发现新版本 / 检测失败。
+  // 关闭统一使用右上角 X（不再重复放“知道了”按钮）；应用有新版本时提供“前往下载”。
   function showUpdateResult(kind, st, requestError) {
     var isApp = kind === 'app';
     var title = '检测更新';
     var bodyHtml = '';
-    var footer = document.createElement('div');
+    var footer = null;
     var modal = null;
-
-    function closeButton() {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn--secondary';
-      btn.textContent = '知道了';
-      btn.addEventListener('click', function () {
-        if (modal) modal.close();
-      });
-      return btn;
-    }
 
     if (requestError || !st || st.error) {
       title = '检测更新失败';
       var errMsg = requestError || (st && st.error) || '未获取到版本信息，请稍后重试';
       bodyHtml = '<p class="about-modal-text">' + ET.esc(errMsg) + '</p>';
-      footer.appendChild(closeButton());
     } else if (st.hasUpdate) {
       var currentText = isApp
         ? '当前版本 v' + (meta().version || '—')
         : '当前内核 ' + (meta().coreVersion || '—');
       if (isApp) {
         bodyHtml = '<p class="about-modal-text">发现新版本 <strong>v' + ET.esc(st.latest) + '</strong>（' + ET.esc(currentText) + '）。</p>';
-        footer.appendChild(closeButton());
         if (st.url) {
+          footer = document.createElement('div');
           var link = document.createElement('a');
           link.className = 'btn btn--primary';
           link.href = st.url;
@@ -197,7 +188,6 @@
       } else {
         bodyHtml = '<p class="about-modal-text">发现新版本 <strong>v' + ET.esc(st.latest) + '</strong>（' + ET.esc(currentText) + '）。</p>' +
           '<p class="about-modal-text about-muted">内核升级将在后续版本支持，当前仅提示新版本。</p>';
-        footer.appendChild(closeButton());
       }
     } else {
       var currentRaw = isApp ? (meta().version || '') : (meta().coreVersion || '');
@@ -207,7 +197,6 @@
       // 仅在版本号与当前一致时补充展示；本地版本比线上更新（如开发版）时不显示旧版本号。
       var latest = st.latest && currentRaw === st.latest ? '（v' + ET.esc(st.latest) + '）' : '';
       bodyHtml = '<p class="about-modal-text">当前已是最新版本' + latest + '，' + ET.esc(current) + '。</p>';
-      footer.appendChild(closeButton());
     }
 
     modal = ET.openModal({ title: title, body: bodyHtml, footer: footer });
